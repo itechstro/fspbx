@@ -50,7 +50,7 @@
                             </div>
 
 
-                            <Vueform v-if="!loading" :key="options.item?.extension_uuid" ref="form$" @mounted="form => form.disableValidation()" :endpoint="submitForm" @success="handleSuccess"
+                            <Vueform v-if="!loading" :key="options.item?.extension_uuid" ref="form$" @mounted="handleFormMounted" :endpoint="submitForm" @success="handleSuccess"
                                 @error="handleError" @response="handleResponse" :display-errors="false" :default="{
                                     extension_uuid: options.item.extension_uuid ?? '',
                                     directory_first_name: options.item.directory_first_name ?? '',
@@ -323,12 +323,12 @@
                                                     'enable_mobile_app_contact',
                                                     'mobile_app_connection',
                                                     'mobile_app_credentials',
-                                                    'talkphone_panel',
                                                     'submit_enabling_mobile_app',
                                                     'reset_mobile_app_password',
                                                     'deactivate_mobile_app',
                                                     'activate_mobile_app',
                                                     'remove_mobile_app',
+                                                    'talkphone_panel',
                                                     'mobile_app_devices',
                                                     'mobile_app_loading',
                                                     'mobile_app_error',
@@ -1495,11 +1495,14 @@
                                                                 <div><strong>{{ $t('MAC Address') }}:</strong> <span class="font-mono">{{ mobileAppOptions?.talkphone?.mac }}</span></div>
                                                                 <div class="break-all"><strong>{{ $t('Link') }}:</strong> {{ mobileAppOptions?.talkphone?.url }}</div>
                                                                 <p class="text-xs text-gray-500">{{ $t('Scan the QR code in TalkPhone. The phone stores this MAC and uses it to download the address book.') }}</p>
-                                                                <button type="button" class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
-                                                                    :disabled="talkphoneEmailSending"
-                                                                    @click="emailTalkPhone">
-                                                                    {{ $t('Email QR code') }}
-                                                                </button>
+                                                                <p class="text-xs text-gray-500">{{ $t('A phone set up without the QR code can download the address book by signing in with the extension number and SIP password.') }}</p>
+                                                                <div class="flex flex-wrap gap-2">
+                                                                    <button type="button" class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50"
+                                                                        :disabled="talkphoneEmailSending"
+                                                                        @click="emailTalkPhone">
+                                                                        {{ $t('Email QR code') }}
+                                                                    </button>
+                                                                </div>
                                                             </div>
                                                             <ul v-else class="mb-4 space-y-1 text-sm">
                                                                 <li v-if="mobileAppOptions?.provider === 'cloudplay'"
@@ -2150,7 +2153,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, reactive, onBeforeUnmount } from "vue";
+import { ref, computed, watch, reactive, onBeforeUnmount, nextTick } from "vue";
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { XMarkIcon } from "@heroicons/vue/24/solid";
 import { ChevronDownIcon, PlusIcon, TrashIcon, PencilSquareIcon } from '@heroicons/vue/20/solid'
@@ -2438,16 +2441,41 @@ watch(
     { immediate: true }
 )
 
+const activeExtensionTab = ref(null)
+
 watch(
     () => props.show,
-    (newVal) => {
-        if (newVal) {
-            // Modal just opened
+    (isOpen) => {
+        if (isOpen) {
             sip_credentials.value = null;
-            // Reset any other refs as needed
+            return
         }
+
+        activeExtensionTab.value = null
     }
 );
+
+const handleFormMounted = (form) => {
+    form.disableValidation()
+
+    const tab = activeExtensionTab.value
+    if (!tab || tab === 'page0') {
+        return
+    }
+
+    nextTick(() => {
+        nextTick(() => {
+            const tabs = form.tabs$
+            const visible = tabs?.visible$?.value ?? tabs?.visible$
+            if (!visible?.[tab]) {
+                return
+            }
+
+            activeExtensionTab.value = tab
+            tabs.goTo(tab)
+        })
+    })
+}
 
 const submitForm = async (FormData, form$) => {
     Object.values(form$.elements$).forEach(clearErrorsRecursive)
@@ -2624,6 +2652,10 @@ const executeBulkUnassign = async (items) => {
 };
 
 const handleTabSelected = (activeTab, previousTab) => {
+    if (activeTab?.name) {
+        activeExtensionTab.value = activeTab.name
+    }
+
     if (activeTab.name == 'devices') {
         getDevices()
     }
@@ -2673,6 +2705,7 @@ const getMobileAppOptions = async () => {
                     qr_error: response.data.mobile_app_qr_error ?? null,
                 };
             }
+
             if (response.data.talkphone) {
                 applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
             }

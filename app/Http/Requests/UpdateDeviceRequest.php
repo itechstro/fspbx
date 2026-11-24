@@ -4,7 +4,10 @@ namespace App\Http\Requests;
 
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use App\Models\Devices;
 use App\Models\ProvisioningTemplate;
+use App\Services\Provisioning\TalkPhoneProvisionService;
+use App\Services\Provisioning\TalkPhoneSettings;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
@@ -193,6 +196,18 @@ class UpdateDeviceRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            $newMac = TalkPhoneSettings::normalizeMac((string) $this->input('device_address_modified'));
+            if ($newMac !== null) {
+                $current = $this->route('device');
+                $except = $current instanceof Devices ? (string) $current->device_address : null;
+                if (app(TalkPhoneProvisionService::class)->macTakenByAnotherSeat($newMac, $except)) {
+                    $validator->errors()->add(
+                        'device_address',
+                        __('This MAC address is already used by a TalkPhone.')
+                    );
+                }
+            }
+
             if (
                 $this->assignmentSelected($this->input('device_profile_uuid'))
                 && $this->assignmentSelected($this->input('device_key_template_uuid'))

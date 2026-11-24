@@ -7,6 +7,7 @@ use App\Models\Domain;
 use App\Models\Extensions;
 use App\Models\MobileAppUsers;
 use App\Models\Voicemails;
+use Illuminate\Support\Collection;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class TalkPhoneProvisionService
@@ -38,6 +39,8 @@ class TalkPhoneProvisionService
             throw new TalkPhoneProvisionException('TalkPhone is not enabled for this extension.');
         }
 
+        $this->restoreSeatSettings($user);
+
         $extension = Extensions::query()->whereKey($user->extension_uuid)->first();
         if (! $extension) {
             throw new TalkPhoneProvisionException('The extension for this TalkPhone was not found.');
@@ -61,6 +64,110 @@ class TalkPhoneProvisionService
         $settings = TalkPhoneSettings::resolve($stored, $this->domainSettings((string) $user->domain_uuid));
 
         return TalkPhoneSettings::payload($displayName, $sipUri, $password, $server, $mac, $settings);
+    }
+
+    /**
+     * A directory request can identify the phone by its extension login
+     * when the phone was not given a MAC from the QR code.
+     * More than one match returns null so the request fails closed.
+     */
+    public function directoryDeviceForExtension(string $domainUuid, string $extensionNumber): ?Devices
+    {
+        $extensionNumber = trim($extensionNumber);
+        if ($domainUuid === '' || $extensionNumber === '') {
+            return null;
+        }
+
+        $extension = Extensions::query()
+            ->where('domain_uuid', $domainUuid)
+            ->where('extension', $extensionNumber)
+            ->first();
+        if (! $extension) {
+            return null;
+        }
+
+        $users = MobileAppUsers::query()
+            ->where('extension_uuid', $extension->extension_uuid)
+            ->where('domain_uuid', $domainUuid)
+            ->where('provider', 'talkphone')
+            ->where('status', 1)
+            ->get();
+        if ($users->count() > 1) {
+            return null;
+        }
+        if ($users->count() === 1) {
+            return $this->syntheticDirectoryDevice($users->first());
+        }
+
+        $matches = $this->directoryDevicesForExtension($domainUuid, $extensionNumber);
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    public function syntheticDirectoryDevice(MobileAppUsers $user): Devices
+    {
+        $device = new Devices();
+        $device->forceFill([
+            'device_uuid' => $user->mobile_app_user_uuid,
+            'domain_uuid' => $user->domain_uuid,
+            'device_address' => $user->device_mac,
+            'device_vendor' => 'talkphone',
+            'device_enabled' => 'true',
+        ]);
+        $device->exists = true;
+
+        return $device;
+    }
+
+    /**
+     * TalkPhone devices whose enabled line is this extension.
+     *
+     * @return Collection<int, Devices>
+     */
+    public function directoryDevicesForExtension(string $domainUuid, string $extensionNumber): Collection
+    {
+        $extensionNumber = trim($extensionNumber);
+        if ($domainUuid === '' || $extensionNumber === '') {
+            return collect();
+        }
+
+        return Devices::query()
+            ->with('lines')
+            ->where('domain_uuid', $domainUuid)
+            ->whereRaw('lower(device_vendor) = ?', ['talkphone'])
+            ->whereHas('lines', function ($query) use ($extensionNumber) {
+                $query->where(function ($query) use ($extensionNumber) {
+                    $query->where('auth_id', $extensionNumber)
+                        ->orWhere('user_id', $extensionNumber);
+                });
+            })
+            ->get()
+            ->filter(function (Devices $device) use ($extensionNumber) {
+                if (! $this->lineEnabled($device->device_enabled)) {
+                    return false;
+                }
+
+                return $device->lines->contains(function ($line) use ($extensionNumber) {
+                    $number = trim((string) ($line->auth_id ?: $line->user_id));
+
+                    return $number === $extensionNumber && $this->lineEnabled($line->enabled ?? 'true');
+                });
+            })
+            ->values();
+    }
+
+    public function macTakenByAnotherSeat(string $mac, ?string $exceptMac = null): bool
+    {
+        $mac = TalkPhoneSettings::normalizeMac($mac);
+        if ($mac === null) {
+            return false;
+        }
+        $except = TalkPhoneSettings::normalizeMac((string) $exceptMac);
+
+        return MobileAppUsers::query()
+            ->where('device_mac', $mac)
+            ->when($except !== null, fn ($query) => $query->where('device_mac', '!=', $except))
+            ->exists();
     }
 
     public function provisionUrlForMobileApp(MobileAppUsers $user): string
@@ -236,5 +343,45 @@ class TalkPhoneProvisionService
         $normalized = strtolower(trim((string) $value));
 
         return $normalized === '' || in_array($normalized, ['true', '1', 't'], true);
+    }
+
+    /**
+     * Settings that were copied onto a device are brought back onto the seat
+     * when the seat no longer has its own copy.
+     */
+    private function restoreSeatSettings(MobileAppUsers $user): void
+    {
+        if ($user->settings !== null) {
+            return;
+        }
+
+        $mac = TalkPhoneSettings::normalizeMac((string) $user->device_mac);
+        if ($mac === null) {
+            return;
+        }
+
+        $device = Devices::query()
+            ->where('device_address', $mac)
+            ->where('domain_uuid', $user->domain_uuid)
+            ->first();
+        if (! $device) {
+            return;
+        }
+
+        $map = TalkPhoneSettings::mapDeviceSettings($device->settings()->get());
+        $settings = [];
+        foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
+            if (! array_key_exists($key, $map)) {
+                continue;
+            }
+            $value = $map[$key];
+            $settings[$key] = is_bool($value) ? ($value ? 'true' : 'false') : (string) $value;
+        }
+        if ($settings === []) {
+            return;
+        }
+
+        $user->settings = $settings;
+        $user->save();
     }
 }

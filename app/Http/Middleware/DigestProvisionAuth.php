@@ -7,10 +7,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use App\Models\Devices;
+use App\Models\Domain;
+use App\Models\Extensions;
 use App\Models\MobileAppUsers;
 use App\Services\Provisioning\ProvisionDeviceResolver;
 use App\Services\Provisioning\ProvisioningAuthPolicy;
 use App\Services\Provisioning\ProvisioningSettingsResolver;
+use App\Services\Provisioning\TalkPhoneProvisionService;
 use App\Services\Provisioning\VendorRouter;
 
 class DigestProvisionAuth
@@ -48,7 +51,7 @@ class DigestProvisionAuth
         }
         $device = $token ? VendorRouter::findDeviceByToken($token) : null;
 
-        if (! $device && $token && ProvisionDeviceResolver::isContactDirectoryId($id)) {
+        if (! $device && $token && ($this->isContactDirectoryRequest($request, $id) || ProvisionDeviceResolver::isContactDirectoryId($id))) {
             $device = $this->talkPhoneDirectoryDevice($token);
         }
 
@@ -58,6 +61,26 @@ class DigestProvisionAuth
             // is an earlier path segment rather than the basename. Fall back to
             // scanning the path segments for a resolvable device token.
             $device = $this->deviceFromPathSegments($request);
+        }
+
+        $directorySip = false;
+        if (!$device && $this->isContactDirectoryRequest($request, $id)) {
+            $login = $this->talkPhoneFromExtensionLogin($request);
+            if ($login instanceof Devices) {
+                $device = $login;
+                $directorySip = true;
+            } elseif ($login === 'challenge') {
+                $domain = $this->domainForHost($request);
+                if ($domain) {
+                    $domainSettings = $this->settingsResolver->resolve((string) $domain->domain_uuid);
+                    $domainCidrs = $this->authPolicy->cidrs($domainSettings);
+                    if (! $this->authPolicy->clientIpAllowed($domainCidrs, (string) $request->ip())) {
+                        return response('', 404);
+                    }
+
+                    return $this->challengeForDomain($domain, $request);
+                }
+            }
         }
 
         if (!$device) {
@@ -82,6 +105,16 @@ class DigestProvisionAuth
         $realm = "Prov-$hash";
         $username = $this->authPolicy->username($settings);
         $passwords = $this->authPolicy->passwords($settings);
+
+        // A directory request that did not match a MAC already proved the
+        // extension number and SIP password. Do not ask for the account
+        // provisioning password as well.
+        if ($directorySip) {
+            $this->attach($request, $device, $domainUuid, $realm, 'extension');
+            $this->dbg($debug, 'auth.extension-directory');
+
+            return $next($request);
+        }
 
         // Match FusionPBX provisioning behavior: CIDR and HTTP authentication
         // are cumulative when both are configured. HTTP authentication is
@@ -225,17 +258,132 @@ class DigestProvisionAuth
             return null;
         }
 
-        $device = new Devices();
-        $device->forceFill([
-            'device_uuid' => $user->mobile_app_user_uuid,
-            'domain_uuid' => $user->domain_uuid,
-            'device_address' => $user->device_mac,
-            'device_vendor' => 'talkphone',
-            'device_enabled' => 'true',
-        ]);
-        $device->exists = true;
+        return app(TalkPhoneProvisionService::class)->syntheticDirectoryDevice($user);
+    }
 
-        return $device;
+    private function isContactDirectoryRequest(Request $request, string $id): bool
+    {
+        if (ProvisionDeviceResolver::isContactDirectoryId($id)) {
+            return true;
+        }
+
+        return (string) optional($request->route())->getName() === 'provision.directory';
+    }
+
+    private function domainForHost(Request $request): ?Domain
+    {
+        $host = strtolower($request->getHost());
+        if ($host === '') {
+            return null;
+        }
+
+        return Domain::query()
+            ->whereRaw('lower(domain_name) = ?', [$host])
+            ->whereIn('domain_enabled', ['true', 't', '1'])
+            ->first();
+    }
+
+    /**
+     * @return Devices|'challenge'|'none'
+     */
+    private function talkPhoneFromExtensionLogin(Request $request): Devices|string
+    {
+        $domain = $this->domainForHost($request);
+        if (! $domain) {
+            return 'none';
+        }
+
+        $auth = (string) $request->header('Authorization', '');
+        $scheme = strtolower(strtok($auth, ' ') ?: '');
+        if ($auth === '' || ! in_array($scheme, ['basic', 'digest'], true)) {
+            return 'challenge';
+        }
+
+        $extension = null;
+        $passwordOk = false;
+        if ($scheme === 'basic' && preg_match('/^Basic\s+(.+)$/i', $auth, $matches)) {
+            $decoded = base64_decode($matches[1], true) ?: '';
+            [$username, $password] = array_pad(explode(':', $decoded, 2), 2, '');
+            $extension = $this->extensionForLogin($domain, $username);
+            $passwordOk = $extension !== null && hash_equals((string) $extension->password, $password);
+        }
+
+        if ($scheme === 'digest') {
+            $parts = $this->parseDigest(substr($auth, 7));
+            $username = (string) ($parts['username'] ?? '');
+            $extension = $username !== '' ? $this->extensionForLogin($domain, $username) : null;
+            $realm = $this->provisionRealm($domain);
+            if (
+                $extension
+                && ! empty($parts['nonce'])
+                && ! empty($parts['uri'])
+                && ! empty($parts['response'])
+                && $this->nonceValid($parts['nonce'], $parts['nc'] ?? null)
+            ) {
+                $ha2 = md5($request->getMethod().':'.$parts['uri']);
+                $ha1 = md5($username.':'.$realm.':'.(string) $extension->password);
+                $expected = (isset($parts['qop']) && $parts['qop'] === 'auth')
+                    ? md5($ha1.':'.$parts['nonce'].':'.($parts['nc'] ?? '').':'.($parts['cnonce'] ?? '').':auth:'.$ha2)
+                    : md5($ha1.':'.$parts['nonce'].':'.$ha2);
+                $passwordOk = hash_equals($expected, $parts['response']);
+            }
+        }
+
+        if (! $passwordOk || ! $extension) {
+            return 'challenge';
+        }
+
+        $device = app(TalkPhoneProvisionService::class)->directoryDeviceForExtension(
+            (string) $domain->domain_uuid,
+            (string) $extension->extension
+        );
+
+        return $device ?? 'none';
+    }
+
+    private function extensionForLogin(Domain $domain, string $username): ?Extensions
+    {
+        $username = trim($username);
+        if ($username === '') {
+            return null;
+        }
+        if (str_contains($username, '@')) {
+            [$username, $domainPart] = explode('@', $username, 2);
+            if (strtolower($domainPart) !== strtolower((string) $domain->domain_name)) {
+                return null;
+            }
+        }
+
+        return Extensions::query()
+            ->where('domain_uuid', $domain->domain_uuid)
+            ->where('extension', $username)
+            ->first();
+    }
+
+    private function provisionRealm(Domain $domain): string
+    {
+        $hash = substr(hash_hmac('sha256', (string) $domain->domain_uuid, config('app.key')), 0, 16);
+
+        return "Prov-$hash";
+    }
+
+    private function challengeForDomain(Domain $domain, Request $request)
+    {
+        $settings = $this->settingsResolver->resolve((string) $domain->domain_uuid);
+        $authType = 'both';
+        if ($this->authPolicy->requiresHttpAuthentication($settings)) {
+            if ($this->userAgentForcesBasic($request)) {
+                $authType = 'basic';
+            } else {
+                $authTypeValue = $settings['http_auth_type'] ?? null;
+                $authType = strtolower(is_scalar($authTypeValue) ? (string) $authTypeValue : '');
+                if (! in_array($authType, ['basic', 'digest', 'both'], true)) {
+                    $authType = 'digest';
+                }
+            }
+        }
+
+        return $this->challengeAccordingToPolicy($authType, $this->provisionRealm($domain), false);
     }
 
     private function deviceFromPathSegments(Request $request)

@@ -159,7 +159,7 @@
                                                     'phonebook_container',
                                                     'submit_phonebook',
                                                 ]"
-                                                    :conditions="[() => options?.item?.device_vendor == 'grandstream' || options?.item?.device_vendor == 'yealink']" />
+                                                    :conditions="[() => ['grandstream', 'yealink'].includes(options?.item?.device_vendor)]" />
 
                                                 <FormTab name="talkphone" :label="$t('TalkPhone')" :elements="[
                                                     'talkphone_title',
@@ -1076,20 +1076,7 @@
 
                                                 <StaticElement name="talkphone_help">
                                                     <p class="text-sm text-gray-600">
-                                                        {{ $t('Set these on the Advanced tab as device settings. Leave one out to use the account default, then the TalkPhone default.') }}
-                                                    </p>
-                                                    <ul class="mt-2 list-disc pl-5 text-sm text-gray-600">
-                                                        <li><span class="font-mono">transport</span> — WSS, WS, TLS, TCP</li>
-                                                        <li><span class="font-mono">port</span></li>
-                                                        <li><span class="font-mono">ws_path</span></li>
-                                                        <li><span class="font-mono">media_transport</span> — SRTP or RTP</li>
-                                                        <li><span class="font-mono">voicemail_number</span></li>
-                                                        <li><span class="font-mono">codecs</span> — opus, G722, PCMU, PCMA</li>
-                                                        <li><span class="font-mono">allow_bad_certificate</span></li>
-                                                        <li><span class="font-mono">register_expires</span></li>
-                                                    </ul>
-                                                    <p class="mt-2 text-sm text-gray-600">
-                                                        {{ $t('Account-wide defaults use the same names with a talkphone_ prefix, for example talkphone_transport.') }}
+                                                        {{ $t('TalkPhone settings for an extension are on the Mobile App tab. This page shows the QR code for a TalkPhone device.') }}
                                                     </p>
                                                 </StaticElement>
 
