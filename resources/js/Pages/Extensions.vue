@@ -1066,7 +1066,7 @@ const refreshCurrentPage = async () => {
     await getRingotelStatuses()
 
     if (showUpdateModal.value && itemOptions.value?.item?.extension_uuid) {
-        getItemOptions(itemOptions.value.item.extension_uuid);
+        getItemOptions(itemOptions.value.item.extension_uuid, {}, { silent: true });
     }
 };
 
@@ -1093,21 +1093,44 @@ const renderRequestedPage = (url) => {
 };
 
 
-const getItemOptions = (itemUuid = null, extraPayload = {}) => {
-    itemOptions.value = {}
+let itemOptionsRequestId = 0
+
+const getItemOptions = (itemUuid = null, extraPayload = {}, { silent = false } = {}) => {
+    const requestId = ++itemOptionsRequestId
+
+    if (!silent) {
+        itemOptions.value = {}
+        isModalLoading.value = true
+    }
+
     const payload = {
         ...extraPayload,
         ...(itemUuid ? { item_uuid: itemUuid } : {}),
-    };    isModalLoading.value = true
+    };
+
     axios.post(props.routes.item_options, payload)
         .then((response) => {
+            if (requestId !== itemOptionsRequestId) {
+                return
+            }
+
             itemOptions.value = response.data;
             // console.log(itemOptions.value);
 
         }).catch((error) => {
-            handleModalClose();
+            if (requestId !== itemOptionsRequestId) {
+                return
+            }
+
+            if (!silent) {
+                handleModalClose();
+            }
             handleErrorResponse(error);
         }).finally(() => {
+            if (requestId !== itemOptionsRequestId || silent) {
+                return
+            }
+
             isModalLoading.value = false
         })
 }

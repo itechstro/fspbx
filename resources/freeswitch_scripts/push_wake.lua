@@ -41,8 +41,11 @@ end
 local function is_gateway_contact(c)
     local lower = (c or ""):lower()
     -- Channel names drop the contact params, so match the gateway host too.
+    -- talkgateway.invalid is the WebSocket contact FreeSWITCH routes on
+    -- the registration connection, not a host it can dial.
     return lower:find("x-talk-gateway=1", 1, true) ~= nil
         or lower:find("talkgateway.cloudplay.cloud", 1, true) ~= nil
+        or lower:find("talkgateway.invalid", 1, true) ~= nil
 end
 
 local function split_contacts(c)
@@ -132,8 +135,7 @@ end
 
 if not pn_provider or not pn_prid then
     freeswitch.consoleLog("info",
-        "[push_wake] " .. target .. " has no pn-provider / pn-prid\n")
-    return
+        "[push_wake] " .. target .. " has no pn-provider / pn-prid on contact; waking TalkGateway tokens\n")
 end
 
 -- Drop a suspended phone's WebSocket row without removing the gateway
@@ -214,17 +216,6 @@ local function json_escape(s)
     return (s:gsub("\\", "\\\\"):gsub('"', '\\"'))
 end
 
-local body = string.format(
-    '{"provider":"%s","token":"%s","param":"%s","call_id":"%s",' ..
-    '"caller":"%s","callee":"%s","env":"%s"}',
-    json_escape(pn_provider),
-    json_escape(pn_prid),
-    json_escape(pn_param or ""),
-    json_escape(call_id),
-    json_escape(caller),
-    json_escape(target),
-    json_escape(pn_env or ""))
-
 local post_result
 -- mod_curl splits arguments on spaces and cannot send "Bearer <token>".
 local function shell_quote(s)
@@ -233,26 +224,54 @@ end
 local hdr = relay_token ~= ""
     and ("-H " .. shell_quote("Authorization: Bearer " .. relay_token) .. " ")
     or ""
-local cmd = string.format(
-    "curl -sS -m 5 -o /dev/null -w '%%{http_code}' -X POST " ..
-    "-H 'Content-Type: application/json' %s--data-binary %s %s",
-    hdr, shell_quote(body), shell_quote(relay_url))
-local pipe = io.popen(cmd, "r")
-if pipe then
-    post_result = "HTTP " .. (pipe:read("*a") or "")
+local function http_post(url, payload)
+    local cmd = string.format(
+        "curl -sS -m 5 -o /dev/null -w '%%{http_code}' -X POST " ..
+        "-H 'Content-Type: application/json' %s--data-binary %s %s",
+        hdr, shell_quote(payload), shell_quote(url))
+    local pipe = io.popen(cmd, "r")
+    if not pipe then
+        return "curl pipe failed"
+    end
+    local result = "HTTP " .. (pipe:read("*a") or "")
     pipe:close()
-else
-    post_result = "curl pipe failed"
+    return result
 end
 
+local wake_url = relay_url:gsub("/push/?$", "/v1/wake")
+if wake_url == relay_url then
+    wake_url = relay_url:gsub("/+$", "") .. "/v1/wake"
+end
+local wake_body = string.format(
+    '{"username":"%s","domain":"%s","call_id":"%s","caller":"%s","callee":"%s"}',
+    json_escape(user), json_escape(domain), json_escape(call_id),
+    json_escape(caller), json_escape(target))
+post_result = http_post(wake_url, wake_body)
 freeswitch.consoleLog("info",
-    "[push_wake] POST " .. relay_url .. " for " .. target ..
-    " (provider=" .. pn_provider .. ") → " .. tostring(post_result) .. "\n")
+    "[push_wake] POST " .. wake_url .. " for " .. target ..
+    " → " .. tostring(post_result) .. "\n")
 
--- bridge(user/) dials every contact, including the gateway. That contact is
--- not reachable from this host, so the leg never answers and the caller
--- stays in ringback after the handset has already responded. Bridge only
--- the handset here and hang up so the later bridge(user/) does not run.
+if pn_provider and pn_prid then
+    local body = string.format(
+        '{"provider":"%s","token":"%s","param":"%s","call_id":"%s",' ..
+        '"caller":"%s","callee":"%s","env":"%s"}',
+        json_escape(pn_provider),
+        json_escape(pn_prid),
+        json_escape(pn_param or ""),
+        json_escape(call_id),
+        json_escape(caller),
+        json_escape(target),
+        json_escape(pn_env or ""))
+    post_result = http_post(relay_url, body)
+    freeswitch.consoleLog("info",
+        "[push_wake] POST " .. relay_url .. " for " .. target ..
+        " (provider=" .. pn_provider .. ") → " .. tostring(post_result) .. "\n")
+end
+
+-- One contact is bridged, then the session hangs up so the dialplan's
+-- later bridge(user/) does not dial the same extension again.
+-- A non-gateway contact (desktop, or an older app) wins. Otherwise the
+-- gateway contact is the phone, reached through TalkGateway.
 local function handset_dialstring()
     local parts = {}
     for _, part in ipairs(split_contacts(sofia_contact())) do
@@ -263,20 +282,38 @@ local function handset_dialstring()
     return table.concat(parts, ",")
 end
 
-local function bridge_handset()
+local function gateway_is_proxy(c)
+    for _, part in ipairs(split_contacts(c)) do
+        local lower = part:lower()
+        if lower:find("talkgateway.invalid", 1, true)
+            or (is_gateway_contact(part) and (lower:find("transport=ws", 1, true) or lower:find("transport=wss", 1, true))) then
+            return true
+        end
+    end
+    return false
+end
+
+local function gateway_dialstring()
+    local parts = {}
+    for _, part in ipairs(split_contacts(sofia_contact())) do
+        if is_gateway_contact(part) then
+            table.insert(parts, part)
+        end
+    end
+    return table.concat(parts, ",")
+end
+
+local function bridge_dest(dest, what)
     if session == nil or not session:ready() then
         freeswitch.consoleLog("warning",
             "[push_wake] no live session; cannot bridge " .. target .. "\n")
         return false
     end
-    local dest = handset_dialstring()
     if dest == "" then
         return false
     end
     freeswitch.consoleLog("info",
-        "[push_wake] bridging handset only for " .. target .. ": " .. dest .. "\n")
-    -- One bridge. A second originate leaves the caller held on an INVITE
-    -- the app is no longer answering.
+        "[push_wake] bridging " .. what .. " for " .. target .. ": " .. dest .. "\n")
     session:setVariable("hangup_after_bridge", "true")
     session:execute("bridge", "{leg_timeout=60}" .. dest)
     if session:ready() then
@@ -287,11 +324,32 @@ local function bridge_handset()
             cause = "NORMAL_CLEARING"
         end
         freeswitch.consoleLog("info",
-            "[push_wake] handset bridge ended (" .. cause ..
-            "); hanging up so the gateway contact is not dialed\n")
+            "[push_wake] " .. what .. " bridge ended (" .. cause ..
+            "); hanging up so no second contact is dialed\n")
         session:hangup(cause)
     end
     return true
+end
+
+local function bridge_handset()
+    return bridge_dest(handset_dialstring(), "handset")
+end
+
+local function bridge_gateway()
+    return bridge_dest(gateway_dialstring(), "gateway")
+end
+
+-- A desktop or an older app still has its own contact. Bridge that.
+-- A mobile app that registers only through TalkGateway has a WebSocket
+-- gateway contact. Bridge that at once. An older TCP gateway contact is
+-- not reachable from here, so keep waiting for the handset instead.
+if has_handset(sofia_contact()) then
+    bridge_handset()
+    return
+end
+if gateway_is_proxy(sofia_contact()) then
+    bridge_gateway()
+    return
 end
 
 local deadline = os.time() + timeout_seconds
@@ -301,6 +359,10 @@ while os.time() < deadline do
         freeswitch.consoleLog("info",
             "[push_wake] " .. target .. " handset registered after push\n")
         bridge_handset()
+        return
+    end
+    if gateway_is_proxy(sofia_contact()) then
+        bridge_gateway()
         return
     end
 end
