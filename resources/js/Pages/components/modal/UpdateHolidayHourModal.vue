@@ -17,7 +17,8 @@
                             class="relative transform  rounded-lg bg-white px-4 pb-4 pt-5 text-left shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-2xl sm:p-6">
 
                             <Vueform ref="form$" :endpoint="submitForm" @success="handleSuccess" @error="handleError"
-                                @response="handleResponse" :display-errors="false" :default="formDefaults">
+                                @mounted="form => form.disableValidation()"
+                                @response="showServerFormErrors" :display-errors="false" :default="formDefaults">
                                 <HiddenElement name="business_hour_uuid" :meta="true" />
                                 <HiddenElement name="template_date_mode" default="no" />
                                 <StaticElement name="h4" tag="h4" :content="$t('Update Holiday')" />
@@ -384,6 +385,7 @@
 </template>
 
 <script setup>
+import { clearServerFormErrors, showServerFormErrors } from "../../../composables/serverFormErrors.js";
 import { ref, computed } from "vue";
 import { usePage } from '@inertiajs/vue3';
 import { trans } from "@i18n";
@@ -409,7 +411,6 @@ const dateDisplayFormat = computed(() => page.props.presentation?.moment_date_fo
 const props = defineProps({
     show: Boolean,
     options: Object,
-    business_hour_uuid: String,
 });
 
 const form$ = ref(null)
@@ -444,6 +445,7 @@ const formDefaults = computed(() => {
 })
 
 const submitForm = async (FormData, form$) => {
+    clearServerFormErrors(form$);
     // Using form$.requestData will EXCLUDE conditional elements and it 
     // will submit the form as Content-Type: application/json . 
     const requestData = form$.data
@@ -451,39 +453,9 @@ const submitForm = async (FormData, form$) => {
 
     stripTemplateHolidayFields(requestData);
 
-    requestData.business_hour_uuid = props.business_hour_uuid
-
     // console.log(requestData);
     return await form$.$vueform.services.axios.put(props.options.routes.update_route, requestData)
 };
-
-function clearErrorsRecursive(el$) {
-    // clear this element’s errors
-    el$.messageBag?.clear()
-
-    // if it has child elements, recurse into each
-    if (el$.children$) {
-        Object.values(el$.children$).forEach(childEl$ => {
-            clearErrorsRecursive(childEl$)
-        })
-    }
-}
-
-const handleResponse = (response, form$) => {
-    // Clear form including nested elements 
-    Object.values(form$.elements$).forEach(el$ => {
-        clearErrorsRecursive(el$)
-    })
-
-    // Display custom errors for elements
-    if (response.data.errors) {
-        Object.keys(response.data.errors).forEach((elName) => {
-            if (form$.el$(elName)) {
-                form$.el$(elName).messageBag.append(response.data.errors[elName][0])
-            }
-        })
-    }
-}
 
 const handleSuccess = (response, form$) => {
     // console.log(response) // axios response

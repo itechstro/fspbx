@@ -425,7 +425,7 @@ const dateRange = [
 ]
 
 const filterData = ref({
-    search: null,
+    search: new URLSearchParams(page.url.split('?')[1]).get('search'),
     showGlobal: props.showGlobal,
     dateRange: dateRange,
     direction: null,

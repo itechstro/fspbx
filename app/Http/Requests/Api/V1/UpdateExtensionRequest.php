@@ -25,7 +25,7 @@ class UpdateExtensionRequest extends FormRequest
             // allow updating the extension number, but it must remain unique within domain
             'extension' => ['sometimes', 'numeric', new UniqueExtension($currentUuid, $domainUuid)],
 
-            'directory_first_name' => ['sometimes', 'string', 'max:60'],
+            'directory_first_name' => ['sometimes', 'nullable', 'string', 'max:60'],
             'directory_last_name'  => ['sometimes', 'nullable', 'string', 'max:60'],
 
             'voicemail_mail_to' => ['sometimes', 'nullable', 'email', 'max:255'],
@@ -85,6 +85,7 @@ class UpdateExtensionRequest extends FormRequest
             'voicemail_password'               => ['sometimes', 'nullable', 'numeric'],
             'voicemail_tutorial'               => ['sometimes', 'boolean'],
             'voicemail_recording_instructions' => ['sometimes', 'boolean'],
+            'user_context' => ['sometimes', 'filled', 'string', 'max:255'],
         ];
     }
 
@@ -121,7 +122,7 @@ class UpdateExtensionRequest extends FormRequest
                 'example' => '1001',
             ],
             'directory_first_name' => [
-                'description' => 'First name for directory display. If omitted, value is unchanged.',
+                'description' => 'Omit to keep the current first name. A public-context gateway port can clear both names to preserve the caller name from the line.',
                 'example' => 'Front',
             ],
             'directory_last_name' => [
@@ -304,6 +305,10 @@ class UpdateExtensionRequest extends FormRequest
             'voicemail_destinations' => [
                 'description' => 'Optional voicemail destinations array (if used by your routing). If omitted, value is unchanged.',
                 'example' => '[]',
+            ],
+            'user_context' => [
+                'description' => 'Omit to keep the current routing. Use the account’s domain name for normal routing or `public` to apply inbound routes to calls from this extension. Setting this field requires the `extension_user_context` permission.',
+                'example' => 'public',
             ],
         ];
     }

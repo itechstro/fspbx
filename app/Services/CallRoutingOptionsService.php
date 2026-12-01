@@ -203,8 +203,12 @@ class CallRoutingOptionsService
 
             $routing_options = [];
 
-            if ($actions) {
+            if (is_array($actions)) {
                 foreach ($actions as $action) {
+                    if (! is_string($action['destination_app'] ?? null)) {
+                        continue;
+                    }
+
                     switch ($action['destination_app']) {
                         case 'transfer':
                             // Use regex and the Dialplan database to determine the type and details
@@ -792,6 +796,18 @@ class CallRoutingOptionsService
 
         return $this->targetQuery($definition['model'])
             ->where($byDestination ? $definition['field'] : $model->getKeyName(), $value)->first();
+    }
+
+    /** IVR keys submit both a selected UUID and the destination written to the dialplan. */
+    public function targetMatchesDestination(string $action, string $uuid, string $value): bool
+    {
+        $definition = self::destinations()[$action] ?? null;
+        if (! isset($definition['model']) || ! $this->domainUuid) {
+            return false;
+        }
+
+        return $this->targetQuery($definition['model'])->whereKey($uuid)
+            ->where($definition['field'], $value)->exists();
     }
 
     /** Resolve a saved UUID through the same account-scoped lookup as destination selectors. */

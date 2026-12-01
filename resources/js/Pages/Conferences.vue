@@ -185,10 +185,6 @@
                                 class="text-indigo-600 hover:text-indigo-900">
                                 {{ $t('View') }}
                             </a>
-                            <a v-if="permissions.cdr_view" :href="toolUrl(routes.cdr, row.conference_uuid)"
-                                class="text-indigo-600 hover:text-indigo-900">
-                                CDR
-                            </a>
                         </div>
                     </TableField>
 
@@ -351,6 +347,10 @@ const formHeader = computed(() => {
 
 onMounted(() => {
     getData();
+    const conferenceUuid = new URLSearchParams(window.location.search).get("conference_uuid");
+    if (conferenceUuid && permissions.update) {
+        handleEditButtonClick(conferenceUuid);
+    }
 });
 
 const handleSortRequest = (column) => {

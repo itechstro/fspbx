@@ -7,6 +7,7 @@ use App\Models\Domain;
 use App\Data\DomainData;
 use App\Models\Extensions;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Spatie\QueryBuilder\QueryBuilder;
@@ -14,6 +15,7 @@ use App\Services\SessionDomainService;
 use Spatie\QueryBuilder\AllowedFilter;
 use Illuminate\Support\Facades\Session;
 use App\Http\Requests\StoreDomainRequest;
+use App\Http\Requests\SwitchDomainRequest;
 use App\Http\Requests\UpdateDomainRequest;
 use App\Services\SipRegistrationSummaryService;
 use Throwable;
@@ -213,9 +215,10 @@ class DomainController extends Controller
      *
      * @return \Illuminate\Http\JsonResponse
      */
-    public function switchDomain(Request $request)
+    public function switchDomain(SwitchDomainRequest $request)
     {
-        $domain = Domain::where('domain_uuid', $request->domain_uuid)->first();
+        $data = $request->validated();
+        $domain = $this->sessionDomainService->findSwitchableDomain($request->user(), $data['domain_uuid']);
 
         // If current domain is not the same as requested domain proceed with the change
         if (Session::get('domain_uuid') != $domain->domain_uuid) {
@@ -233,8 +236,8 @@ class DomainController extends Controller
 
             // This is a workaround to ensure the filters are reset when the domain changes.
             // Given that url()->previous() includes the filter options, it's necessary to pass a refreshed URL.
-            if ($request->redirect_url) {
-                $url = $request->redirect_url;
+            if (!empty($data['redirect_url'])) {
+                $url = $data['redirect_url'];
             } else {
                 $url = getFusionPBXPreviousURL(url()->previous());
                 $url = parse_url($url, PHP_URL_SCHEME) . '://' . parse_url($url, PHP_URL_HOST) . parse_url($url, PHP_URL_PATH);
@@ -258,10 +261,10 @@ class DomainController extends Controller
      */
     public function switchDomainFusionPBX($domain_uuid)
     {
-        $domain = Domain::where('domain_uuid', $domain_uuid)->first();
+        $domain = $this->sessionDomainService->findSwitchableDomain(Auth::user(), $domain_uuid);
 
         // If current domain is not the same as requested domain proceed with the change
-        if (Session::get('domain_uuid') != $domain->uuid) {
+        if (Session::get('domain_uuid') != $domain->domain_uuid) {
             if (session_status() == PHP_SESSION_NONE) {
                 session_start();
             };
@@ -275,46 +278,31 @@ class DomainController extends Controller
             //set the context
             Session::put('context', $_SESSION["domain_name"]);
             $_SESSION["context"] = $_SESSION["domain_name"];
-
-            $url = getFusionPBXPreviousURL(url()->previous());
-            return redirect($url);
         }
+
+        return redirect(getFusionPBXPreviousURL(url()->previous()));
     }
 
-    /**
-     * Filter domains from FusionPBX pages.
-     * Called when domain search is performed and user requested to filter a list of domains
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function filterDomainsFusionPBX(Request $request)
+    /** Return account picker results for legacy pages. */
+    public function filterDomainsFusionPBX(Request $request): JsonResponse
     {
-        // Retrieve domains from session
-        $domains = Session::get('domains');
+        abort_unless(userCheckPermission('domain_select'), 403);
+        $inputs = $request->validate(['search' => ['nullable', 'string']]);
+        $search = mb_strtolower($inputs['search'] ?? '');
+        $domains = collect(Session::get('domains', []))->map(fn ($domain) => [
+            'domain_uuid' => data_get($domain, 'domain_uuid'),
+            'domain_name' => data_get($domain, 'domain_name'),
+            'domain_description' => data_get($domain, 'domain_description'),
+        ]);
 
-        // Check if domains exist in session
-        if (!$domains) {
-            return response()->json(['error' => __('Domains not found in session')], 404);
+        if ($search !== '') {
+            $domains = $domains->filter(fn ($domain) =>
+                str_contains(mb_strtolower((string) $domain['domain_name']), $search)
+                || str_contains(mb_strtolower((string) $domain['domain_description']), $search)
+            );
         }
 
-        // Check if search parameter is provided
-        if ($request->filled('search')) {
-            $searchTerm = strtolower($request->search);
-            // Filter domains based on search term in both domain_name and domain_description
-            $domains = collect($domains)->filter(function ($domain) use ($searchTerm) {
-                return strpos(strtolower($domain->domain_name), $searchTerm) !== false || strpos(strtolower($domain->domain_description), $searchTerm) !== false;
-            });
-        } else {
-            // Convert the domains to a collection if no search term is provided
-            $domains = collect($domains);
-        }
-
-        // Convert each domain object to an array
-        $domains = $domains->map(function ($domain) {
-            return (array) $domain;  // Cast object to array
-        })->values()->all();
-
-        echo json_encode($domains, true);
+        return response()->json($domains->values());
     }
 
     /**
@@ -396,7 +384,7 @@ class DomainController extends Controller
      */
     public function update(UpdateDomainRequest $request, Domain $domain)
     {
-        $inputs = $request->validated();
+        $inputs = $request->updatesFor($domain);
 
         // logger($inputs);
 

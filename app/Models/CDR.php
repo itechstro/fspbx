@@ -137,14 +137,14 @@ class CDR extends Model
     {
         if (!$this->answer_epoch || !$this->domain_uuid) return null;
         $timeZone = get_local_time_zone($this->domain_uuid);
-        return Carbon::createFromTimestamp($this->answer_epoch, 'UTC')->setTimezone($timeZone)->format('g:i:s A');
+        return Carbon::createFromTimestamp($this->answer_epoch, 'UTC')->setTimezone($timeZone)->format(local_time_format($this->domain_uuid));
     }
 
     public function getEndTimeAttribute()
     {
         if (!$this->end_epoch || !$this->domain_uuid) return null;
         $timeZone = get_local_time_zone($this->domain_uuid);
-        return Carbon::createFromTimestamp($this->end_epoch, 'UTC')->setTimezone($timeZone)->format('g:i:s A');
+        return Carbon::createFromTimestamp($this->end_epoch, 'UTC')->setTimezone($timeZone)->format(local_time_format($this->domain_uuid));
     }
 
     public function getDurationFormattedAttribute()

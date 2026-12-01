@@ -89,17 +89,25 @@ class SettingsManagementService
             ));
 
         $matchedDomainUuids = [];
+        $renderedArrayOverrides = [];
 
-        $rows = $defaults->flatMap(function (DefaultSettings $default) use ($domainByKey, $arrayDomainRowsByKey, &$matchedDomainUuids) {
+        $rows = $defaults->flatMap(function (DefaultSettings $default) use ($domainByKey, $arrayDomainRowsByKey, &$matchedDomainUuids, &$renderedArrayOverrides) {
             if ($this->isArraySetting($default->default_setting_name)) {
-                $overrides = $arrayDomainRowsByKey->get($this->arraySettingKey(
+                $key = $this->arraySettingKey(
                     $default->default_setting_category,
                     $default->default_setting_subcategory
-                ), collect());
+                );
+                $overrides = $arrayDomainRowsByKey->get($key, collect());
 
                 if ($overrides->isEmpty()) {
                     return [$this->serializeEffectiveRow($default, null)];
                 }
+
+                if (isset($renderedArrayOverrides[$key])) {
+                    return [];
+                }
+
+                $renderedArrayOverrides[$key] = true;
 
                 return $overrides->map(function (DomainSettings $override) use ($default, &$matchedDomainUuids) {
                     $matchedDomainUuids[] = $override->domain_setting_uuid;
@@ -863,6 +871,10 @@ class SettingsManagementService
             FusionCache::clear('dialplan:mode');
         }
 
+        if ($setting['category'] === 'domain' && in_array($setting['subcategory'], ['date_format', 'time_format'], true)) {
+            $this->clearDateTimeFormatCache($scope === 'domain' ? ($setting['domain_uuid'] ?? null) : null);
+        }
+
         if ($setting['category'] === 'domain' && $setting['subcategory'] === 'time_zone' && $setting['name'] === 'name') {
             $this->clearTimeZoneCache($scope === 'domain' ? ($setting['domain_uuid'] ?? null) : null);
 
@@ -924,6 +936,20 @@ class SettingsManagementService
         }
 
         return filter_var($setting['value'] ?? 'false', FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function clearDateTimeFormatCache(?string $domainUuid = null): void
+    {
+        if ($domainUuid) {
+            Cache::forget("{$domainUuid}_dateTimeFormats");
+            return;
+        }
+
+        Domain::query()
+            ->pluck('domain_uuid')
+            ->each(fn (string $uuid) => Cache::forget("{$uuid}_dateTimeFormats"));
+
+        Cache::forget('_dateTimeFormats');
     }
 
     private function clearTimeZoneCache(?string $domainUuid = null): void

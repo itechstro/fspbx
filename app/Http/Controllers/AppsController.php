@@ -21,6 +21,7 @@ use App\Services\Provisioning\TalkPhoneProvisionException;
 use App\Services\Provisioning\TalkPhoneProvisionService;
 use App\Services\Provisioning\TalkPhoneSettings;
 use App\Services\RingotelApiService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
@@ -1024,6 +1025,7 @@ class AppsController extends Controller
             ], $isLimitError ? 403 : 404);
         }
     }
+
 
     /**
      * Submit delete user request to Ringotel API

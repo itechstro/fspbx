@@ -65,8 +65,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        Sanctum::ignoreMigrations();
-
         $this->app->singleton(EmailDeliveryFailureReporter::class);
 
         $this->app->singleton(PmsOutboundSyncContext::class);

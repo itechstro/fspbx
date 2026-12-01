@@ -60,6 +60,7 @@ use App\Exports\ExtensionsExport;
 use App\Models\DomainSettings;
 use App\Models\DefaultSettings;
 use App\Services\RingotelApiService;
+use App\Services\ExtensionPasswordService;
 use Illuminate\Support\Facades\Cache;
 
 class ExtensionsController extends Controller
@@ -840,6 +841,7 @@ class ExtensionsController extends Controller
             $extensionDto = ExtensionDetailData::from([
                 'extension_uuid' => '',
                 'extension' => '',
+                'user_context' => session('domain_name'),
                 'email' => '',
                 'directory_first_name' => '',
                 'directory_last_name' => '',
@@ -1274,23 +1276,13 @@ public function store(StoreExtensionRequest $request)
         }
 
         try {
-            DB::beginTransaction();
             $currentDomain = session('domain_uuid');
 
             $extension = Extensions::whereKey($extension_uuid)
                 ->where('domain_uuid', $currentDomain)
                 ->firstOrFail();
 
-            // Generate new password
-            $newPassword = generate_sip_password();
-
-            // Update the extension password
-            $extension->password = $newPassword;
-            $extension->save();
-
-            DB::commit();
-
-            FusionCache::clear("directory:" . $extension->extension . "@" . $extension->user_context);
+            app(ExtensionPasswordService::class)->update($extension, generate_sip_password());
 
             // Return new credentials
             return response()->json([
@@ -1302,7 +1294,6 @@ public function store(StoreExtensionRequest $request)
                 ],
             ]);
         } catch (\Throwable $e) {
-            DB::rollback();
             logger('ExtensionsController@regenerateSipCredentials error: ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
             return response()->json([
                 'success'  => false,
@@ -1875,8 +1866,8 @@ public function store(StoreExtensionRequest $request)
         }
 
         if ($nameChanged) {
-            $firstName = $extensionData['directory_first_name'] ?? $extension->directory_first_name;
-            $lastName = $extensionData['directory_last_name'] ?? $extension->directory_last_name;
+            $firstName = array_key_exists('directory_first_name', $data) ? $data['directory_first_name'] : $extension->directory_first_name;
+            $lastName = array_key_exists('directory_last_name', $data) ? $data['directory_last_name'] : $extension->directory_last_name;
 
             $extensionData['effective_caller_id_name'] = trim(collect([$firstName, $lastName])->filter()->implode(' '));
             $extensionData['effective_caller_id_number'] = $extension->extension;
@@ -2447,8 +2438,6 @@ public function store(StoreExtensionRequest $request)
         }
 
         try {
-            DB::beginTransaction();
-
             $data = request()->validate([
                 'extension_uuid' => ['required', 'uuid'],
                 'password' => ['required', 'string'],
@@ -2458,12 +2447,7 @@ public function store(StoreExtensionRequest $request)
                 ->where('domain_uuid', session('domain_uuid'))
                 ->firstOrFail();
 
-            $extension->password = $data['password'];
-            $extension->save();
-
-            DB::commit();
-
-            FusionCache::clear("directory:" . $extension->extension . "@" . $extension->user_context);
+            app(ExtensionPasswordService::class)->update($extension, $data['password']);
 
             return response()->json([
                 'success' => true,
@@ -2471,7 +2455,6 @@ public function store(StoreExtensionRequest $request)
                 'extension_uuid' => $extension->extension_uuid,
             ], 200);
         } catch (\Throwable $e) {
-            DB::rollBack();
             logger('ExtensionsController@updatePassword error: ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine());
             return response()->json([
                 'success' => false,

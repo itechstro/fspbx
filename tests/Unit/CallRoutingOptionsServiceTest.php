@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Http\Resources\BusinessHourHolidayResource;
 use App\Http\Controllers\Api\HolidayHoursController;
+use App\Http\Requests\IndexHolidayHourRequest;
 use App\Models\BusinessHour;
 use App\Models\BusinessHourHoliday;
 use App\Models\Destinations;
@@ -147,6 +148,26 @@ class CallRoutingOptionsServiceTest extends TestCase
         ];
     }
 
+    public function test_phone_number_routing_options_skip_entries_without_an_application(): void
+    {
+        $domainUuid = (string) Str::uuid();
+        $voicemailUuid = $this->insertVoicemail($domainUuid, '300', 'Sales');
+        $phoneNumber = new Destinations([
+            'domain_uuid' => $domainUuid,
+            'destination_actions' => json_encode([
+                ['destination_app' => 'hangup'],
+                [],
+                ['destination_data' => 'unused'],
+                ['destination_app' => 'transfer', 'destination_data' => '*99300 XML account.example.test'],
+            ]),
+        ]);
+
+        $this->assertSame([
+            ['type' => 'hangup'],
+            ['type' => 'voicemails', 'extension' => '300', 'option' => $voicemailUuid, 'name' => '300 - Team voicemail (Sales)'],
+        ], $phoneNumber->routing_options);
+    }
+
     public function test_holiday_summary_rejects_missing_and_foreign_targets(): void
     {
         $domainUuid = (string) Str::uuid();
@@ -182,11 +203,14 @@ class CallRoutingOptionsServiceTest extends TestCase
         DB::table('business_hours')->insert([
             'uuid' => $businessHourUuid, 'domain_uuid' => (string) Str::uuid(),
         ]);
-        session(['domain_uuid' => (string) Str::uuid()]);
+        session([
+            'domain_uuid' => (string) Str::uuid(),
+            'permissions' => [(object) ['permission_name' => 'business_hours_holidays_list_view']],
+        ]);
         request()->merge(['uuid' => $businessHourUuid]);
 
         $this->expectException(ModelNotFoundException::class);
-        (new HolidayHoursController)->index();
+        (new HolidayHoursController)->index(app(IndexHolidayHourRequest::class));
     }
 
     public function test_exact_dialplan_number_is_preferred_over_one_prefixed_number(): void

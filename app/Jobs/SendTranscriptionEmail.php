@@ -144,10 +144,12 @@ class SendTranscriptionEmail implements ShouldQueue
                 data_get($transcription->translation_payload, 'text')
                 || data_get($transcription->translation_payload, 'utterances')
             );
-
+            $domainUuid = $transcription->domain_uuid;
+            $dateFormat = local_date_format($domainUuid, true) . ' @ ' . local_time_format($domainUuid, false);
             $data = [
+                'domain_uuid'    => $domainUuid,
                 'id'             => $transcription->uuid,
-                'date'           => $transcription->created_at->format('F j, Y @ g:i A'),
+                'date'           => $transcription->created_at->copy()->timezone(get_local_time_zone($domainUuid))->format($dateFormat),
                 'duration'       => gmdate("i:s", $resultPayload['audio_duration'] ?? 0),
                 'has_summary'    => $hasSummary,
                 'sentiment'      => $hasSummary ? ucfirst($summaryPayload['sentiment_overall'] ?? 'Neutral') : null,
