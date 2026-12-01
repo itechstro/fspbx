@@ -542,6 +542,12 @@ class Update300
         try {
             $response = Http::timeout(30)->get($url);
 
+            if ($response->status() === 404) {
+                echo "Warning: {$fileName} is no longer published. Leaving the local file unchanged.\n";
+
+                return true;
+            }
+
             if (! $response->successful()) {
                 echo "Error downloading {$fileName}. Status Code: {$response->status()}\n";
 

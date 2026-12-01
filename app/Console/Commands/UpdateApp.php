@@ -221,8 +221,7 @@ class UpdateApp extends Command
         $downloadedVersion = $downloadedVersionArray['release'] ?? null;
 
         // The published asset package does not include this fork's pages.
-        // A source mismatch must not stop the update; npm build publishes the local frontend later.
-        $this->executeCommand('php artisan frontend:install --prepare', 240, false);
+        // npm build publishes the local frontend after the update steps.
 
         // Never run update hooks against a mixture of Laravel 10 classes in
         // memory and Laravel 11 classes on disk after Composer replaces vendor.

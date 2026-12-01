@@ -193,7 +193,7 @@ class UpdateAppModuleRefreshTest extends TestCase
         $this->assertStringContainsString('Update completed successfully!', $output);
         $this->assertContains('php artisan route:cache', $command->shellCommands);
         $this->assertContains('php artisan db:seed --force', $command->shellCommands);
-        $this->assertSame('php artisan frontend:install --prepare', $command->shellCommands[0]);
+        $this->assertNotContains('php artisan frontend:install --prepare', $command->shellCommands);
         $this->assertContains('composer install --no-interaction', $command->shellCommands);
         $this->assertContains('env -u VERSION php artisan config:cache', $command->shellCommands);
         $this->assertContains('npm install', $command->shellCommands);
