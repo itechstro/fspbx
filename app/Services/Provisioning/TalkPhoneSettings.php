@@ -12,6 +12,8 @@ class TalkPhoneSettings
 {
     public const DEFAULT_CODECS = ['opus', 'G722', 'PCMU', 'PCMA'];
 
+    public const DEFAULT_VIDEO_CODECS = ['VP8', 'H264'];
+
     public const DEVICE_KEYS = [
         'transport',
         'port',
@@ -22,6 +24,7 @@ class TalkPhoneSettings
         'dnd_on',
         'dnd_off',
         'codecs',
+        'video_codecs',
         'allow_bad_certificate',
         'register_expires',
     ];
@@ -38,6 +41,14 @@ class TalkPhoneSettings
         'g.711a' => 'PCMA',
     ];
 
+    private const VIDEO_CODEC_ALIASES = [
+        'vp8' => 'VP8',
+        'vp9' => 'VP9',
+        'h264' => 'H264',
+        'h.264' => 'H264',
+        'av1' => 'AV1',
+    ];
+
     /**
      * @param  array<string, mixed>  $device  enabled device setting subcategory => value
      * @param  array<string, mixed>  $domain  domain setting subcategory => value
@@ -51,6 +62,7 @@ class TalkPhoneSettings
      *     dndOn: string,
      *     dndOff: string,
      *     codecs: list<string>,
+     *     videoCodecs: list<string>,
      *     allowBadCertificate: bool,
      *     registerExpires: int
      * }
@@ -66,6 +78,7 @@ class TalkPhoneSettings
         $dndOn = self::featureCode(self::pick($device, 'dnd_on', $domain), '*78');
         $dndOff = self::featureCode(self::pick($device, 'dnd_off', $domain), '*79');
         $codecs = self::codecs(self::pick($device, 'codecs', $domain));
+        $videoCodecs = self::videoCodecs(self::pick($device, 'video_codecs', $domain));
         $allowBad = self::pick($device, 'allow_bad_certificate', $domain);
         $expires = self::pick($device, 'register_expires', $domain);
 
@@ -79,6 +92,7 @@ class TalkPhoneSettings
             'dndOn' => $dndOn,
             'dndOff' => $dndOff,
             'codecs' => $codecs,
+            'videoCodecs' => $videoCodecs,
             'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : false,
             'registerExpires' => self::expires($expires),
         ];
@@ -114,6 +128,7 @@ class TalkPhoneSettings
             'dndOn' => $settings['dndOn'],
             'dndOff' => $settings['dndOff'],
             'codecs' => $settings['codecs'],
+            'videoCodecs' => $settings['videoCodecs'],
             'allowBadCertificate' => $settings['allowBadCertificate'],
             'registerExpires' => $settings['registerExpires'],
         ];
@@ -258,6 +273,32 @@ class TalkPhoneSettings
         }
 
         return $codecs === [] ? self::DEFAULT_CODECS : $codecs;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function videoCodecs(array $picked): array
+    {
+        if (! $picked['set']) {
+            return self::DEFAULT_VIDEO_CODECS;
+        }
+
+        $value = strtolower(trim((string) $picked['value']));
+        if (in_array($value, ['none', 'off', 'false'], true)) {
+            return [];
+        }
+
+        $parts = preg_split('/\s*,\s*/', trim((string) $picked['value'])) ?: [];
+        $codecs = [];
+        foreach ($parts as $part) {
+            $alias = self::VIDEO_CODEC_ALIASES[strtolower(trim((string) $part))] ?? null;
+            if ($alias !== null && ! in_array($alias, $codecs, true)) {
+                $codecs[] = $alias;
+            }
+        }
+
+        return $codecs === [] ? self::DEFAULT_VIDEO_CODECS : $codecs;
     }
 
     private static function expires(array $picked): int

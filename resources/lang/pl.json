@@ -6303,5 +6303,9 @@
     "Your name and password come from your organization's directory. Ask your administrator if something needs to change.": "Twoje imię i hasło pochodzi z katalogu Twojej organizacji. Zapytaj administratora, czy coś trzeba zmienić.",
     "Your name and the email address you sign in with.": "Twoje nazwisko i adres e-mail, z którym się logujesz.",
     "Your name, sign-in email, and password come from your organization's directory. Ask your administrator if something needs to change.": "Twoje nazwisko, e-mail i hasło pochodzą z katalogu Twojej organizacji. Zapytaj administratora, czy coś trzeba zmienić.",
-    "Your sign-in email comes from your organization's directory. Ask your administrator if it needs to change.": "Twój e-mail jest z katalogu twojej organizacji. Zapytaj administratora, czy musi się zmienić."
+    "Your sign-in email comes from your organization's directory. Ask your administrator if it needs to change.": "Twój e-mail jest z katalogu twojej organizacji. Zapytaj administratora, czy musi się zmienić.",
+    "Used in this order.": "",
+    "Used in this order. Clear every box for no video.": "",
+    "Video codecs": "",
+    "Clear every box for no video.": ""
 }

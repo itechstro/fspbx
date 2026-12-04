@@ -1095,6 +1095,7 @@
                                                         <div><strong>{{ $t('Voicemail') }}:</strong> {{ talkphonePreview.summary?.voicemailNumber || $t('Hidden') }}</div>
                                                         <div><strong>{{ $t('Do Not Disturb') }}:</strong> {{ talkphonePreview.summary?.dndMode === 'server' ? $t('On the server') : $t('On this phone') }} ({{ talkphonePreview.summary?.dndOn || '*78' }} / {{ talkphonePreview.summary?.dndOff || '*79' }})</div>
                                                         <div><strong>{{ $t('Codecs') }}:</strong> {{ (talkphonePreview.summary?.codecs || []).join(', ') }}</div>
+                                                        <div><strong>{{ $t('Video codecs') }}:</strong> {{ (talkphonePreview.summary?.videoCodecs || []).join(', ') || $t('None') }}</div>
                                                         <div v-if="talkphonePreview.summary?.mac"><strong>{{ $t('MAC Address') }}:</strong> {{ talkphonePreview.summary.mac }}</div>
                                                         <div class="break-all"><strong>{{ $t('Link') }}:</strong> {{ talkphonePreview.url }}</div>
                                                         <button type="button" class="mt-2 text-indigo-600 hover:text-indigo-800"

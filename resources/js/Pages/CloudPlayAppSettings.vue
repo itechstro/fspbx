@@ -122,58 +122,112 @@
     </AddEditItemModal>
 
     <AddEditItemModal :show="showTalkPhoneModal" header="TalkPhone tenant settings" :loading="loadingModal"
-        @close="handleModalClose">
+        customClass="sm:max-w-3xl" @close="handleModalClose">
         <template #modal-body>
             <form class="space-y-4" @submit.prevent="saveTalkPhoneTenantSettings">
                 <p class="text-sm text-gray-600">These defaults apply to every TalkPhone on this tenant. An extension can override them on its Mobile App tab. Leave a field blank to use the TalkPhone default.</p>
-                <label class="block text-sm">Transport
-                    <select v-model="talkphoneForm.transport" class="mt-1 block w-full rounded-md border-gray-300">
-                        <option value="">Default (WSS)</option>
-                        <option>WSS</option>
-                        <option>WS</option>
-                        <option>TLS</option>
-                        <option>TCP</option>
-                    </select>
-                </label>
-                <label class="block text-sm">Port
-                    <input v-model="talkphoneForm.port" class="mt-1 block w-full rounded-md border-gray-300" />
-                </label>
-                <label class="block text-sm">WebSocket path
-                    <input v-model="talkphoneForm.ws_path" class="mt-1 block w-full rounded-md border-gray-300" />
-                </label>
-                <label class="block text-sm">Media
-                    <select v-model="talkphoneForm.media_transport" class="mt-1 block w-full rounded-md border-gray-300">
-                        <option value="">Default (SRTP)</option>
-                        <option>SRTP</option>
-                        <option>RTP</option>
-                    </select>
-                </label>
-                <label class="block text-sm">Voicemail number
-                    <input v-model="talkphoneForm.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*97" />
-                </label>
-                <label class="block text-sm">Do Not Disturb
-                    <select v-model="talkphoneForm.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300">
-                        <option value="">Default (On this phone)</option>
-                        <option value="local">On this phone</option>
-                        <option value="server">On the server (*78 on, *79 off)</option>
-                    </select>
-                </label>
-                <label class="block text-sm">DND on code
-                    <input v-model="talkphoneForm.dnd_on" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*78" />
-                </label>
-                <label class="block text-sm">DND off code
-                    <input v-model="talkphoneForm.dnd_off" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*79" />
-                </label>
-                <label class="block text-sm">Codecs
-                    <input v-model="talkphoneForm.codecs" class="mt-1 block w-full rounded-md border-gray-300" placeholder="opus,G722,PCMU,PCMA" />
-                </label>
-                <label class="flex items-center gap-2 text-sm">
-                    <input type="checkbox" v-model="talkphoneForm.allow_bad_certificate" />
-                    Allow self-signed certificate
-                </label>
-                <label class="block text-sm">Register expiry
-                    <input v-model="talkphoneForm.register_expires" class="mt-1 block w-full rounded-md border-gray-300" placeholder="600" />
-                </label>
+                <section>
+                    <h4 class="text-sm font-semibold text-gray-900">Connection</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <label class="block text-sm">Transport
+                            <select v-model="talkphoneForm.transport" class="mt-1 block w-full rounded-md border-gray-300">
+                                <option value="">Default (WSS)</option>
+                                <option>WSS</option>
+                                <option>WS</option>
+                                <option>TLS</option>
+                                <option>TCP</option>
+                            </select>
+                        </label>
+                        <label class="block text-sm">Port
+                            <input v-model="talkphoneForm.port" class="mt-1 block w-full rounded-md border-gray-300" />
+                        </label>
+                        <label class="block text-sm">WebSocket path
+                            <input v-model="talkphoneForm.ws_path" class="mt-1 block w-full rounded-md border-gray-300" />
+                        </label>
+                        <label class="block text-sm">Media
+                            <select v-model="talkphoneForm.media_transport" class="mt-1 block w-full rounded-md border-gray-300">
+                                <option value="">Default (SRTP)</option>
+                                <option>SRTP</option>
+                                <option>RTP</option>
+                            </select>
+                        </label>
+                        <label class="block text-sm">Register expiry
+                            <input v-model="talkphoneForm.register_expires" class="mt-1 block w-full rounded-md border-gray-300" placeholder="600" />
+                        </label>
+                        <label class="flex items-center gap-2 self-end pb-2 text-sm">
+                            <input type="checkbox" v-model="talkphoneForm.allow_bad_certificate" />
+                            Allow self-signed certificate
+                        </label>
+                    </div>
+                </section>
+                <section class="border-t border-gray-200 pt-4">
+                    <h4 class="text-sm font-semibold text-gray-900">Calls</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <fieldset>
+                            <legend class="text-sm">Codecs</legend>
+                            <div class="mt-2 space-y-1">
+                                <div v-for="(codec, index) in talkphoneCodecRows.codecs" :key="codec.value"
+                                    draggable="true"
+                                    class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
+                                    @dragstart="startTalkphoneCodecDrag('codecs', index, $event)"
+                                    @dragover.prevent
+                                    @drop="dropTalkphoneCodec(talkphoneForm, 'codecs', index)">
+                                    <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                    </svg>
+                                    <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
+                                        @mousedown.stop
+                                        @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'codecs', codec.value)" />
+                                    {{ codec.label }}
+                                </div>
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs.</p>
+                        </fieldset>
+                        <fieldset>
+                            <legend class="text-sm">Video codecs</legend>
+                            <div class="mt-2 space-y-1">
+                                <div v-for="(codec, index) in talkphoneCodecRows.video_codecs" :key="codec.value"
+                                    draggable="true"
+                                    class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
+                                    @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)"
+                                    @dragover.prevent
+                                    @drop="dropTalkphoneCodec(talkphoneForm, 'video_codecs', index)">
+                                    <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                    </svg>
+                                    <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
+                                        @mousedown.stop
+                                        @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'video_codecs', codec.value)" />
+                                    {{ codec.label }}
+                                </div>
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs. Clear every box for no video.</p>
+                        </fieldset>
+                    </div>
+                </section>
+                <section class="border-t border-gray-200 pt-4">
+                    <h4 class="text-sm font-semibold text-gray-900">Features</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <label class="block text-sm">Voicemail number
+                            <input v-model="talkphoneForm.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*97" />
+                        </label>
+                        <label class="block text-sm">Do Not Disturb
+                            <select v-model="talkphoneForm.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300">
+                                <option value="">Default (On this phone)</option>
+                                <option value="local">On this phone</option>
+                                <option value="server">On the server</option>
+                            </select>
+                        </label>
+                        <div v-if="talkphoneServerDnd" class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                            <label class="block text-sm">DND on code
+                                <input v-model="talkphoneForm.dnd_on" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*78" />
+                            </label>
+                            <label class="block text-sm">DND off code
+                                <input v-model="talkphoneForm.dnd_off" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*79" />
+                            </label>
+                        </div>
+                    </div>
+                </section>
                 <div class="flex justify-end gap-3">
                     <button type="button" class="text-sm font-semibold text-gray-700" @click="handleModalClose">Cancel</button>
                     <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white" :disabled="talkphoneSaving">Save</button>
@@ -205,7 +259,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import MainLayout from '../Layouts/MainLayout.vue';
@@ -250,10 +304,105 @@ const emptyTalkPhoneForm = () => ({
     dnd_on: '',
     dnd_off: '',
     codecs: '',
+    video_codecs: '',
     allow_bad_certificate: false,
     register_expires: '',
 });
 const talkphoneForm = ref(emptyTalkPhoneForm());
+const talkphoneServerDnd = computed(() => talkphoneForm.value.dnd_mode === 'server');
+const talkphoneAudioCodecs = [
+    { value: 'opus', label: 'Opus' },
+    { value: 'G722', label: 'G.722' },
+    { value: 'PCMU', label: 'PCMU' },
+    { value: 'PCMA', label: 'PCMA' },
+];
+const talkphoneVideoCodecs = [
+    { value: 'VP8', label: 'VP8' },
+    { value: 'VP9', label: 'VP9' },
+    { value: 'H264', label: 'H.264' },
+    { value: 'AV1', label: 'AV1' },
+];
+const talkphoneCodecCatalog = (field) => field === 'video_codecs' ? talkphoneVideoCodecs : talkphoneAudioCodecs;
+const talkphoneCodecFallback = (field) => field === 'video_codecs' ? 'VP8,H264' : 'opus,G722,PCMU,PCMA';
+const talkphoneParseCodecs = (value, field) => {
+    const allowed = new Map(talkphoneCodecCatalog(field).map((codec) => [codec.value.toLowerCase(), codec.value]));
+    const picked = [];
+    String(value || '').split(',').forEach((part) => {
+        const canonical = allowed.get(part.trim().toLowerCase());
+        if (canonical && !picked.includes(canonical)) picked.push(canonical);
+    });
+    return picked;
+};
+const talkphoneDisplayedCodecs = (value, field) => {
+    if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return [];
+    const picked = talkphoneParseCodecs(value, field);
+    if (picked.length || String(value || '').trim() !== '') return picked.length ? picked : talkphoneParseCodecs(talkphoneCodecFallback(field), field);
+    return talkphoneParseCodecs(talkphoneCodecFallback(field), field);
+};
+const talkphoneCodecRows = ref({ codecs: [], video_codecs: [] });
+const talkphoneCodecDrag = ref({ field: null, index: null });
+const buildTalkphoneCodecRows = (value, field) => {
+    const catalog = talkphoneCodecCatalog(field);
+    const labels = new Map(catalog.map((codec) => [codec.value.toLowerCase(), codec.label]));
+    const selected = talkphoneDisplayedCodecs(value, field);
+    const selectedKeys = new Set(selected.map((codec) => codec.toLowerCase()));
+    const rows = selected.map((codec) => ({
+        value: labels.has(codec.toLowerCase()) ? catalog.find((item) => item.value.toLowerCase() === codec.toLowerCase()).value : codec,
+        label: labels.get(codec.toLowerCase()) || codec,
+        enabled: true,
+    }));
+    catalog.forEach((codec) => {
+        if (!selectedKeys.has(codec.value.toLowerCase())) {
+            rows.push({ value: codec.value, label: codec.label, enabled: false });
+        }
+    });
+    return rows;
+};
+const syncTalkphoneCodecRows = (form) => {
+    talkphoneCodecRows.value = {
+        codecs: buildTalkphoneCodecRows(form.codecs, 'codecs'),
+        video_codecs: buildTalkphoneCodecRows(form.video_codecs, 'video_codecs'),
+    };
+};
+const writeTalkphoneCodecField = (form, field) => {
+    const enabled = talkphoneCodecRows.value[field].filter((row) => row.enabled).map((row) => row.value);
+    form[field] = enabled.length ? enabled.join(',') : (field === 'video_codecs' ? 'none' : form[field]);
+};
+const toggleTalkphoneCodec = (form, field, codec) => {
+    const rows = talkphoneCodecRows.value[field];
+    const row = rows.find((item) => item.value.toLowerCase() === codec.toLowerCase());
+    if (!row) return;
+    const enabledCount = rows.filter((item) => item.enabled).length;
+    if (row.enabled && field !== 'video_codecs' && enabledCount === 1) return;
+    row.enabled = !row.enabled;
+    writeTalkphoneCodecField(form, field);
+};
+const startTalkphoneCodecDrag = (field, index, event) => {
+    talkphoneCodecDrag.value = { field, index };
+    if (event?.dataTransfer) {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', String(index));
+    }
+};
+const dropTalkphoneCodec = (form, field, index) => {
+    const drag = talkphoneCodecDrag.value;
+    if (drag.field !== field || drag.index === null || drag.index === index) {
+        talkphoneCodecDrag.value = { field: null, index: null };
+        return;
+    }
+    const rows = talkphoneCodecRows.value[field];
+    const [item] = rows.splice(drag.index, 1);
+    rows.splice(index, 0, item);
+    talkphoneCodecDrag.value = { field: null, index: null };
+    writeTalkphoneCodecField(form, field);
+};
+syncTalkphoneCodecRows(talkphoneForm.value);
+const talkphoneCodecForSave = (value, field) => {
+    if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return 'none';
+    if (String(value || '').trim() === '') return '';
+    const normalized = talkphoneParseCodecs(value, field).join(',');
+    return normalized === talkphoneCodecFallback(field) ? '' : normalized;
+};
 const showConfirmationModal = ref(false);
 const showSetupConfirmationModal = ref(false);
 const activateFormSubmiting = ref(false);
@@ -536,9 +685,11 @@ const openTalkPhoneSettings = (row) => {
                 dnd_on: saved.dnd_on || '',
                 dnd_off: saved.dnd_off || '',
                 codecs: saved.codecs || '',
+                video_codecs: saved.video_codecs || '',
                 allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(saved.allow_bad_certificate).toLowerCase()),
                 register_expires: saved.register_expires || '',
             };
+            syncTalkphoneCodecRows(talkphoneForm.value);
         })
         .catch(handleFormErrorResponse)
         .finally(() => {
@@ -550,6 +701,8 @@ const saveTalkPhoneTenantSettings = () => {
     talkphoneSaving.value = true;
     const settings = { ...talkphoneForm.value };
     settings.allow_bad_certificate = settings.allow_bad_certificate ? 'true' : '';
+    settings.codecs = talkphoneCodecForSave(talkphoneForm.value.codecs, 'codecs');
+    settings.video_codecs = talkphoneCodecForSave(talkphoneForm.value.video_codecs, 'video_codecs');
     axios.post(props.routes.update_talkphone_settings, {
         domain_uuid: talkphoneDomainUuid.value,
         settings,

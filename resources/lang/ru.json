@@ -6303,5 +6303,9 @@
     "Your name and password come from your organization's directory. Ask your administrator if something needs to change.": "Ваше имя и пароль берутся из каталога организации. Если их нужно изменить, обратитесь к администратору.",
     "Your name and the email address you sign in with.": "Ваше имя и адрес электронной почты, с которым вы входите в аккаунт.",
     "Your name, sign-in email, and password come from your organization's directory. Ask your administrator if something needs to change.": "Ваше имя, электронная почта для входа и пароль берутся из каталога организации. Если их нужно изменить, обратитесь к администратору.",
-    "Your sign-in email comes from your organization's directory. Ask your administrator if it needs to change.": "Адрес электронной почты для входа берётся из каталога организации. Если его нужно изменить, обратитесь к администратору."
+    "Your sign-in email comes from your organization's directory. Ask your administrator if it needs to change.": "Адрес электронной почты для входа берётся из каталога организации. Если его нужно изменить, обратитесь к администратору.",
+    "Used in this order.": "",
+    "Used in this order. Clear every box for no video.": "",
+    "Video codecs": "",
+    "Clear every box for no video.": ""
 }

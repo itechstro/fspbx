@@ -20,6 +20,7 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('*78', $settings['dndOn']);
         $this->assertSame('*79', $settings['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $settings['codecs']);
+        $this->assertSame(['VP8', 'H264'], $settings['videoCodecs']);
         $this->assertFalse($settings['allowBadCertificate']);
         $this->assertSame(600, $settings['registerExpires']);
     }
@@ -103,6 +104,7 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('*78', $payload['dndOn']);
         $this->assertSame('*79', $payload['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $payload['codecs']);
+        $this->assertSame(['VP8', 'H264'], $payload['videoCodecs']);
         $this->assertSame('0a65297198ba', $payload['mac']);
     }
 
@@ -136,6 +138,21 @@ class TalkPhoneSettingsTest extends TestCase
             'talkphone_dnd_mode' => 'server',
         ]);
         $this->assertSame('local', $device['dndMode']);
+    }
+
+    public function test_video_codecs_follow_the_saved_list(): void
+    {
+        $cleared = TalkPhoneSettings::resolve([], [
+            'talkphone_video_codecs' => 'none',
+        ]);
+        $this->assertSame([], $cleared['videoCodecs']);
+
+        $selected = TalkPhoneSettings::resolve([
+            'video_codecs' => 'av1, h.264, vp8',
+        ], [
+            'talkphone_video_codecs' => 'VP9',
+        ]);
+        $this->assertSame(['AV1', 'H264', 'VP8'], $selected['videoCodecs']);
     }
 
     public function test_disabled_device_settings_are_ignored(): void
