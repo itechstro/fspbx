@@ -2,19 +2,32 @@
 
 namespace App\Services\Provisioning;
 
+use App\Models\DefaultSettings;
+use App\Models\Domain;
+use App\Models\DomainSettings;
+use App\Models\MobileAppUsers;
+
 /**
  * Resolves TalkPhone account options.
  *
- * Device settings win, then domain settings named talkphone_*, then defaults.
+ * Device settings win, then domain settings named talkphone_*, then the
+ * selected PBX profile. Profiles start from the built-in values and can be
+ * replaced from the Mobile Apps PBX type settings.
  * An explicit empty voicemail number is kept so the phone can hide the button.
  */
 class TalkPhoneSettings
 {
+    public const DEFAULT_PBX_TYPE = 'cloudplay_talk';
+
     public const DEFAULT_CODECS = ['opus', 'G722', 'PCMU', 'PCMA'];
 
     public const DEFAULT_VIDEO_CODECS = ['VP8', 'H264'];
 
+    private static ?array $profileCache = null;
+
     public const DEVICE_KEYS = [
+        'pbx_type',
+        'server',
         'transport',
         'port',
         'ws_path',
@@ -53,6 +66,7 @@ class TalkPhoneSettings
      * @param  array<string, mixed>  $device  enabled device setting subcategory => value
      * @param  array<string, mixed>  $domain  domain setting subcategory => value
      * @return array{
+     *     pbxType: string,
      *     transport: string,
      *     port: int,
      *     wsPath: string,
@@ -69,32 +83,40 @@ class TalkPhoneSettings
      */
     public static function resolve(array $device, array $domain): array
     {
-        $transport = self::transport(self::pick($device, 'transport', $domain));
-        $port = self::port(self::pick($device, 'port', $domain), $transport);
-        $wsPath = self::wsPath(self::pick($device, 'ws_path', $domain));
-        $media = self::mediaTransport(self::pick($device, 'media_transport', $domain));
-        $voicemail = self::pick($device, 'voicemail_number', $domain);
-        $dndMode = self::dndMode(self::pick($device, 'dnd_mode', $domain));
-        $dndOn = self::featureCode(self::pick($device, 'dnd_on', $domain), '*78');
-        $dndOff = self::featureCode(self::pick($device, 'dnd_off', $domain), '*79');
-        $codecs = self::codecs(self::pick($device, 'codecs', $domain));
-        $videoCodecs = self::videoCodecs(self::pick($device, 'video_codecs', $domain));
-        $allowBad = self::pick($device, 'allow_bad_certificate', $domain);
-        $expires = self::pick($device, 'register_expires', $domain);
+        $pbxType = self::pbxType(self::pick($device, 'pbx_type', $domain));
+        $profile = self::profile($pbxType);
+        $scoped = self::overridesForType($pbxType, $domain);
+        $transport = self::transport(self::pick($device, 'transport', $scoped), $profile['transport']);
+        $port = self::port(self::pick($device, 'port', $scoped), $transport, $profile);
+        $wsPath = self::wsPath(self::pick($device, 'ws_path', $scoped), $profile['ws_path']);
+        $media = self::mediaTransport(self::pick($device, 'media_transport', $scoped), $profile['media_transport']);
+        $voicemail = self::pick($device, 'voicemail_number', $scoped);
+        $dndMode = self::dndMode(self::pick($device, 'dnd_mode', $scoped), $profile['dnd_mode']);
+        $dndOn = self::featureCode(self::pick($device, 'dnd_on', $scoped), $profile['dnd_on']);
+        $dndOff = self::featureCode(self::pick($device, 'dnd_off', $scoped), $profile['dnd_off']);
+        $codecs = self::codecs(self::pick($device, 'codecs', $scoped), self::codecList($profile['codecs']));
+        $videoCodecs = self::videoCodecs(self::pick($device, 'video_codecs', $scoped), self::codecList($profile['video_codecs']));
+        $allowBad = self::pick($device, 'allow_bad_certificate', $scoped);
+        $expires = self::pick($device, 'register_expires', $scoped);
+        $server = self::pick($device, 'server', $scoped);
 
         return [
+            'pbxType' => $pbxType,
+            'server' => $server['set']
+                ? self::cleanServer((string) $server['value'])
+                : self::cleanServer((string) ($profile['server'] ?? '')),
             'transport' => $transport,
             'port' => $port,
             'wsPath' => $wsPath,
             'mediaTransport' => $media,
-            'voicemailNumber' => $voicemail['set'] ? trim((string) $voicemail['value']) : '*97',
+            'voicemailNumber' => $voicemail['set'] ? trim((string) $voicemail['value']) : $profile['voicemail_number'],
             'dndMode' => $dndMode,
             'dndOn' => $dndOn,
             'dndOff' => $dndOff,
             'codecs' => $codecs,
             'videoCodecs' => $videoCodecs,
-            'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : false,
-            'registerExpires' => self::expires($expires),
+            'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : self::truthy($profile['allow_bad_certificate']),
+            'registerExpires' => self::expires($expires, (int) $profile['register_expires']),
         ];
     }
 
@@ -122,7 +144,7 @@ class TalkPhoneSettings
             'transport' => $settings['transport'],
             'wsPath' => $settings['wsPath'],
             'mediaTransport' => $settings['mediaTransport'],
-            'pbxType' => 'fspbx',
+            'pbxType' => self::phonePbxType($settings['pbxType']),
             'voicemailNumber' => $settings['voicemailNumber'],
             'dndMode' => $settings['dndMode'],
             'dndOn' => $settings['dndOn'],
@@ -132,6 +154,35 @@ class TalkPhoneSettings
             'allowBadCertificate' => $settings['allowBadCertificate'],
             'registerExpires' => $settings['registerExpires'],
         ];
+    }
+
+    /**
+     * A tenant server replaces the tenant address. A blank override keeps the tenant address.
+     */
+    public static function serverForPayload(string $override, string $domainName): string
+    {
+        $override = self::cleanServer($override);
+
+        return $override !== '' ? $override : trim($domainName);
+    }
+
+    private static function cleanServer(string $value): string
+    {
+        $value = trim($value);
+        $value = preg_replace('#^[a-z][a-z0-9+.-]*://#i', '', $value) ?? $value;
+        $slash = strpos($value, '/');
+        if ($slash !== false) {
+            $value = substr($value, 0, $slash);
+        }
+        $value = trim($value, " \t");
+        if (preg_match('/^\[([^\]]+)\](?::\d+)?$/', $value, $match)) {
+            return $match[1];
+        }
+        if (preg_match('/^([^:\s]+):\d+$/', $value, $match)) {
+            return $match[1];
+        }
+
+        return $value;
     }
 
     /**
@@ -187,14 +238,705 @@ class TalkPhoneSettings
         return trim((string) $value) === '';
     }
 
-    private static function transport(array $picked): string
+    /**
+     * PBX profiles used when a TalkPhone field is blank.
+     * Built-in values are replaced by the Mobile Apps PBX type settings.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function profiles(): array
+    {
+        return self::$profileCache ??= self::profilesWith(self::storedProfileOverrides());
+    }
+
+    public static function flushProfiles(): void
+    {
+        self::$profileCache = null;
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $stored
+     * @return array<string, array<string, string>>
+     */
+    public static function profilesWith(array $stored): array
+    {
+        $profiles = self::builtinProfiles();
+        foreach ($stored as $type => $values) {
+            if (! isset($profiles[$type]) || ! is_array($values)) {
+                continue;
+            }
+            $label = $profiles[$type]['label'];
+            $profiles[$type] = array_merge($profiles[$type], self::normalizeProfile($values, $profiles[$type]));
+            $profiles[$type]['label'] = $label;
+        }
+
+        return $profiles;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  array<string, string>  $fallback
+     * @return array<string, string>
+     */
+    public static function normalizeProfile(array $input, array $fallback): array
+    {
+        $transport = strtoupper(trim((string) ($input['transport'] ?? '')));
+        if (! in_array($transport, ['WSS', 'WS', 'TLS', 'TCP', 'UDP'], true)) {
+            $transport = strtoupper($fallback['transport']);
+        }
+        $media = strtoupper(trim((string) ($input['media_transport'] ?? '')));
+        if (! in_array($media, ['SRTP', 'RTP'], true)) {
+            $media = strtoupper($fallback['media_transport']) === 'RTP' ? 'RTP' : 'SRTP';
+        }
+        $dnd = strtolower(trim((string) ($input['dnd_mode'] ?? '')));
+        $dnd = $dnd === 'server' ? 'server' : ($dnd === 'local' ? 'local' : (strtolower($fallback['dnd_mode']) === 'server' ? 'server' : 'local'));
+        $port = trim((string) ($input['port'] ?? ''));
+        if (! ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
+            $port = $fallback['port'];
+        }
+        $expires = trim((string) ($input['register_expires'] ?? ''));
+        if (! ctype_digit($expires) || (int) $expires < 60 || (int) $expires > 86400) {
+            $expires = $fallback['register_expires'];
+        }
+        $codecs = self::codecs(
+            ['set' => array_key_exists('codecs', $input), 'value' => $input['codecs'] ?? ''],
+            self::codecList($fallback['codecs'])
+        );
+        $videoInput = strtolower(trim((string) ($input['video_codecs'] ?? '')));
+        if (in_array($videoInput, ['none', 'off', 'false'], true)) {
+            $video = 'none';
+        } else {
+            $videoList = self::videoCodecs(
+                ['set' => array_key_exists('video_codecs', $input), 'value' => $input['video_codecs'] ?? ''],
+                self::codecList($fallback['video_codecs'])
+            );
+            $video = implode(',', $videoList);
+        }
+
+        return [
+            'transport' => $transport,
+            'port' => $port,
+            'ws_path' => self::wsPath(
+                ['set' => array_key_exists('ws_path', $input), 'value' => $input['ws_path'] ?? ''],
+                $fallback['ws_path']
+            ),
+            'media_transport' => $media,
+            'voicemail_number' => self::featureCode(
+                ['set' => array_key_exists('voicemail_number', $input), 'value' => $input['voicemail_number'] ?? ''],
+                $fallback['voicemail_number']
+            ),
+            'dnd_mode' => $dnd,
+            'dnd_on' => self::featureCode(
+                ['set' => array_key_exists('dnd_on', $input), 'value' => $input['dnd_on'] ?? ''],
+                $fallback['dnd_on']
+            ),
+            'dnd_off' => self::featureCode(
+                ['set' => array_key_exists('dnd_off', $input), 'value' => $input['dnd_off'] ?? ''],
+                $fallback['dnd_off']
+            ),
+            'codecs' => implode(',', $codecs),
+            'video_codecs' => $video,
+            'allow_bad_certificate' => self::truthy($input['allow_bad_certificate'] ?? $fallback['allow_bad_certificate']) ? 'true' : 'false',
+            'register_expires' => $expires,
+            'server' => self::cleanServer(array_key_exists('server', $input)
+                ? (string) $input['server']
+                : (string) ($fallback['server'] ?? '')),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public static function saveProfile(string $type, array $input): bool
+    {
+        $builtin = self::builtinProfiles();
+        if (! isset($builtin[$type])) {
+            return false;
+        }
+        $normalized = self::normalizeProfile($input, $builtin[$type]);
+        DefaultSettings::query()->updateOrCreate(
+            [
+                'default_setting_category' => 'mobile_apps',
+                'default_setting_subcategory' => 'talkphone_pbx_'.$type,
+            ],
+            [
+                'default_setting_name' => 'text',
+                'default_setting_value' => json_encode($normalized, JSON_UNESCAPED_SLASHES),
+                'default_setting_enabled' => 'true',
+                'default_setting_description' => $builtin[$type]['label'].' TalkPhone defaults',
+            ]
+        );
+        self::flushProfiles();
+
+        return true;
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    public static function builtinProfiles(): array
+    {
+        $cloudplay = [
+            'label' => 'CloudPLAY Talk',
+            'transport' => 'WSS',
+            'port' => '7443',
+            'server' => '',
+            'ws_path' => '',
+            'media_transport' => 'SRTP',
+            'voicemail_number' => '*97',
+            'dnd_mode' => 'local',
+            'dnd_on' => '*78',
+            'dnd_off' => '*79',
+            'codecs' => implode(',', self::DEFAULT_CODECS),
+            'video_codecs' => implode(',', self::DEFAULT_VIDEO_CODECS),
+            'codec_choices' => 'opus,G722,PCMU,PCMA',
+            'video_codec_choices' => 'VP8,VP9,H264,AV1',
+            'allow_bad_certificate' => 'false',
+            'register_expires' => '600',
+        ];
+
+        return [
+            self::DEFAULT_PBX_TYPE => $cloudplay,
+            'mitel_mx_one' => array_merge($cloudplay, [
+                'label' => 'Mitel MiVoice MX-ONE',
+                'transport' => 'UDP',
+                'port' => '5060',
+                'media_transport' => 'RTP',
+                'dnd_mode' => 'server',
+                'dnd_on' => '*27#',
+                'dnd_off' => '#27#',
+                'voicemail_number' => '',
+                'codecs' => 'PCMU,PCMA,G722',
+                'video_codecs' => 'H264',
+                'codec_choices' => 'PCMU,PCMA,G722',
+                'video_codec_choices' => 'H264',
+            ]),
+            'mitel_mivoice_business' => array_merge($cloudplay, [
+                'label' => 'Mitel MiVoice Business',
+                'transport' => 'UDP',
+                'port' => '5060',
+                'media_transport' => 'RTP',
+                'dnd_mode' => 'server',
+                'dnd_on' => '*5',
+                'dnd_off' => '#5',
+                'voicemail_number' => '',
+                'codecs' => 'PCMU,PCMA,G722',
+                'video_codecs' => 'H264',
+                'codec_choices' => 'PCMU,PCMA,G722',
+                'video_codec_choices' => 'H264',
+            ]),
+            'other_sip' => array_merge($cloudplay, ['label' => 'Other SIP Server']),
+        ];
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function storedProfileOverrides(): array
+    {
+        if (! function_exists('app') || ! app()->bound('db')) {
+            return [];
+        }
+
+        try {
+            $rows = DefaultSettings::query()
+                ->where('default_setting_category', 'mobile_apps')
+                ->where('default_setting_subcategory', 'like', 'talkphone_pbx_%')
+                ->get(['default_setting_subcategory', 'default_setting_value', 'default_setting_enabled']);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $stored = [];
+        foreach ($rows as $row) {
+            $enabled = strtolower(trim((string) $row->default_setting_enabled));
+            if (! in_array($enabled, ['true', '1', 't', 'yes', 'on'], true)) {
+                continue;
+            }
+            $type = substr((string) $row->default_setting_subcategory, strlen('talkphone_pbx_'));
+            $decoded = json_decode((string) $row->default_setting_value, true);
+            if (! is_array($decoded)) {
+                continue;
+            }
+            $stored[$type] = $decoded;
+        }
+
+        return $stored;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function profile(string $type): array
+    {
+        $profiles = self::profiles();
+
+        return $profiles[$type] ?? $profiles[self::DEFAULT_PBX_TYPE];
+    }
+
+    /**
+     * Global PBX values with this tenant's own values for each type layered on top.
+     *
+     * @param  array<string, mixed>  $domain
+     * @return array<string, array<string, string>>
+     */
+    public static function effectiveProfiles(array $domain): array
+    {
+        $profiles = self::profiles();
+        foreach (array_keys($profiles) as $type) {
+            $overrides = self::overrideValues($type, $domain);
+            if ($overrides === []) {
+                continue;
+            }
+            $label = $profiles[$type]['label'];
+            $profiles[$type] = array_merge($profiles[$type], self::normalizeProfile($overrides, $profiles[$type]));
+            $profiles[$type]['label'] = $label;
+        }
+
+        return $profiles;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public static function saveDomainProfile(string $domainUuid, string $type, array $input): bool
+    {
+        if (! isset(self::builtinProfiles()[$type])) {
+            return false;
+        }
+        $global = self::profile($type);
+        $normalized = self::normalizeProfile($input, $global);
+        $diff = [];
+        foreach ($normalized as $key => $value) {
+            if ((string) ($global[$key] ?? '') !== (string) $value) {
+                $diff[$key] = $value;
+            }
+        }
+        $match = [
+            'domain_uuid' => $domainUuid,
+            'domain_setting_category' => 'mobile_apps',
+            'domain_setting_subcategory' => 'talkphone_profile_'.$type,
+        ];
+        if ($diff === []) {
+            DomainSettings::query()->where($match)->delete();
+
+            return true;
+        }
+        DomainSettings::query()->updateOrCreate($match, [
+            'domain_setting_name' => 'text',
+            'domain_setting_value' => json_encode($diff, JSON_UNESCAPED_SLASHES),
+            'domain_setting_enabled' => 'true',
+            'domain_setting_description' => $global['label'].' TalkPhone values',
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Checked fields from a TalkPhone form. Only these are copied onto tenants or extensions.
+     *
+     * @param  array<string, mixed>  $input
+     * @return list<string>
+     */
+    public static function pushKeys(array $input): array
+    {
+        $push = $input['push'] ?? [];
+        if (! is_array($push)) {
+            return [];
+        }
+        $keys = [];
+        foreach (self::DEVICE_KEYS as $key) {
+            if (self::truthy($push[$key] ?? false)) {
+                $keys[] = $key;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * The PBX type an extension uses when it has not saved one of its own.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public static function effectiveExtensionType(array $settings, string $tenantType): string
+    {
+        $own = strtolower(trim((string) ($settings['pbx_type'] ?? '')));
+        if (array_key_exists($own, self::builtinProfiles())) {
+            return $own;
+        }
+
+        return self::knownType($tenantType);
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     */
+    public static function extensionReceivesPush(array $settings, string $type, string $tenantType, bool $pushType): bool
+    {
+        if ($pushType) {
+            return true;
+        }
+
+        return self::effectiveExtensionType($settings, $tenantType) === $type;
+    }
+
+    /**
+     * Copy pushed values onto one extension. A blank voicemail is stored so the
+     * phone hides that button. Other blank values are removed so the extension
+     * inherits the parent value.
+     *
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, mixed>  $values
+     * @param  list<string>  $keys
+     * @return array<string, mixed>
+     */
+    /**
+     * Fields whose tenant value changed and were not ticked. Extensions that do
+     * not already have their own value keep the previous one.
+     *
+     * @param  array<string, mixed>  $oldProfile
+     * @param  array<string, mixed>  $newProfile
+     * @param  list<string>  $pushKeys
+     * @return array<string, string>
+     */
+    public static function fieldsToHold(array $oldProfile, array $newProfile, array $pushKeys): array
+    {
+        $hold = [];
+        foreach (self::DEVICE_KEYS as $key) {
+            if ($key === 'pbx_type' || in_array($key, $pushKeys, true)) {
+                continue;
+            }
+            $oldValue = trim((string) ($oldProfile[$key] ?? ''));
+            $newValue = trim((string) ($newProfile[$key] ?? ''));
+            if ($oldValue === $newValue) {
+                continue;
+            }
+            if ($oldValue === '' && $key !== 'voicemail_number') {
+                continue;
+            }
+            $hold[$key] = $oldValue;
+        }
+
+        return $hold;
+    }
+
+    /**
+     * Fill only missing extension fields. A value the extension already saved stays.
+     *
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, string>  $hold
+     * @return array<string, mixed>
+     */
+    public static function applyHeldSettings(array $settings, array $hold): array
+    {
+        foreach ($hold as $key => $value) {
+            if (! in_array($key, self::DEVICE_KEYS, true) || array_key_exists($key, $settings)) {
+                continue;
+            }
+            $settings[$key] = $value;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Keep the current extension values for fields that were not ticked.
+     *
+     * @param  array<string, string>  $hold
+     */
+    public static function holdExtensionSettings(string $domainUuid, ?string $type, string $tenantType, array $hold): void
+    {
+        if ($hold === []) {
+            return;
+        }
+        MobileAppUsers::query()
+            ->where('domain_uuid', $domainUuid)
+            ->where('provider', 'talkphone')
+            ->orderBy('mobile_app_user_uuid')
+            ->chunkById(200, function ($users) use ($hold, $type, $tenantType) {
+                foreach ($users as $user) {
+                    $current = is_array($user->settings) ? $user->settings : [];
+                    if ($type !== null && ! self::extensionReceivesPush($current, $type, $tenantType, false)) {
+                        continue;
+                    }
+                    $next = self::applyHeldSettings($current, $hold);
+                    if ($next == $current) {
+                        continue;
+                    }
+                    $user->settings = $next;
+                    $user->save();
+                }
+            }, 'mobile_app_user_uuid');
+    }
+
+    public static function applyPushedSettings(array $settings, array $values, array $keys): array
+    {
+        foreach ($keys as $key) {
+            if (! in_array($key, self::DEVICE_KEYS, true)) {
+                continue;
+            }
+            $value = trim((string) ($values[$key] ?? ''));
+            if ($key !== 'voicemail_number' && $value === '') {
+                unset($settings[$key]);
+
+                continue;
+            }
+            $settings[$key] = $value;
+        }
+
+        return $settings;
+    }
+
+    /**
+     * Copy selected fields from a saved PBX type onto every tenant, then onto
+     * that tenant's TalkPhone extensions.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  list<string>  $keys
+     * @return array{tenants: int, extensions: int}
+     */
+    public static function pushToTenants(string $type, array $input, array $keys): array
+    {
+        if ($keys === [] || ! isset(self::builtinProfiles()[$type])) {
+            return ['tenants' => 0, 'extensions' => 0];
+        }
+        $tenants = 0;
+        $extensions = 0;
+        foreach (Domain::query()->pluck('domain_uuid') as $domainUuid) {
+            $domainUuid = (string) $domainUuid;
+            self::applyPushToDomainProfile($domainUuid, $type, $input, $keys);
+            $tenants++;
+            $extensions += self::pushToExtensions($domainUuid, $type, $input, $keys);
+        }
+
+        return ['tenants' => $tenants, 'extensions' => $extensions];
+    }
+
+    /**
+     * Copy selected fields onto TalkPhone extensions in one tenant.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  list<string>  $keys
+     */
+    public static function pushToExtensions(string $domainUuid, string $type, array $input, array $keys): int
+    {
+        if ($keys === [] || ! isset(self::builtinProfiles()[$type])) {
+            return 0;
+        }
+        $normalized = self::normalizeProfile($input, self::profile($type));
+        $values = [];
+        foreach ($keys as $key) {
+            $values[$key] = $key === 'pbx_type' ? $type : (string) ($normalized[$key] ?? '');
+        }
+        $pushType = in_array('pbx_type', $keys, true);
+        $stored = self::domainSettingMap($domainUuid);
+        $tenantType = self::knownType((string) ($stored['talkphone_pbx_type'] ?? ''));
+        $updated = 0;
+        MobileAppUsers::query()
+            ->where('domain_uuid', $domainUuid)
+            ->where('provider', 'talkphone')
+            ->orderBy('mobile_app_user_uuid')
+            ->chunkById(200, function ($users) use (&$updated, $values, $keys, $type, $tenantType, $pushType) {
+                foreach ($users as $user) {
+                    $current = is_array($user->settings) ? $user->settings : [];
+                    if (! self::extensionReceivesPush($current, $type, $tenantType, $pushType)) {
+                        continue;
+                    }
+                    $next = self::applyPushedSettings($current, $values, $keys);
+                    if ($next == $current) {
+                        continue;
+                    }
+                    $user->settings = $next;
+                    $user->save();
+                    $updated++;
+                }
+            }, 'mobile_app_user_uuid');
+
+        return $updated;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  list<string>  $keys
+     */
+    private static function applyPushToDomainProfile(string $domainUuid, string $type, array $input, array $keys): void
+    {
+        $stored = self::domainSettingMap($domainUuid);
+        if (in_array('pbx_type', $keys, true)) {
+            DomainSettings::query()->updateOrCreate(
+                [
+                    'domain_uuid' => $domainUuid,
+                    'domain_setting_category' => 'mobile_apps',
+                    'domain_setting_subcategory' => 'talkphone_pbx_type',
+                ],
+                [
+                    'domain_setting_name' => 'text',
+                    'domain_setting_value' => $type,
+                    'domain_setting_enabled' => 'true',
+                    'domain_setting_description' => 'TalkPhone default PBX type',
+                ]
+            );
+            $stored['talkphone_pbx_type'] = $type;
+        }
+        $effective = self::effectiveProfiles($stored)[$type];
+        $normalized = self::normalizeProfile($input, self::profile($type));
+        foreach ($keys as $key) {
+            if ($key === 'pbx_type' || ! array_key_exists($key, $normalized)) {
+                continue;
+            }
+            $effective[$key] = $normalized[$key];
+        }
+        self::saveDomainProfile($domainUuid, $type, $effective);
+        $defaultType = self::knownType((string) ($stored['talkphone_pbx_type'] ?? ''));
+        if ($defaultType !== $type) {
+            return;
+        }
+        foreach ($keys as $key) {
+            if ($key === 'pbx_type') {
+                continue;
+            }
+            DomainSettings::query()->where([
+                'domain_uuid' => $domainUuid,
+                'domain_setting_category' => 'mobile_apps',
+                'domain_setting_subcategory' => 'talkphone_'.$key,
+            ])->delete();
+        }
+    }
+
+    private static function knownType(string $type): string
+    {
+        $type = strtolower(trim($type));
+
+        return array_key_exists($type, self::builtinProfiles()) ? $type : self::DEFAULT_PBX_TYPE;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function domainSettingMap(string $domainUuid): array
+    {
+        $names = array_map(fn (string $key) => 'talkphone_'.$key, self::DEVICE_KEYS);
+        foreach (array_keys(self::builtinProfiles()) as $type) {
+            $names[] = 'talkphone_profile_'.$type;
+        }
+        $rows = DomainSettings::query()
+            ->where('domain_uuid', $domainUuid)
+            ->where('domain_setting_category', 'mobile_apps')
+            ->whereIn('domain_setting_subcategory', $names)
+            ->get(['domain_setting_subcategory', 'domain_setting_value', 'domain_setting_enabled']);
+        $map = [];
+        foreach ($rows as $row) {
+            $enabled = strtolower(trim((string) $row->domain_setting_enabled));
+            if (! in_array($enabled, ['true', '1', 't', 'yes', 'on'], true)) {
+                continue;
+            }
+            $map[(string) $row->domain_setting_subcategory] = $row->domain_setting_value;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Field overrides for one PBX type. A saved set for that type stays on that
+     * type. Older single-set tenant values apply only to the tenant's selected type.
+     *
+     * @param  array<string, mixed>  $domain
+     * @return array<string, mixed>
+     */
+    private static function overridesForType(string $type, array $domain): array
+    {
+        $scoped = [];
+        foreach (self::overrideValues($type, $domain) as $key => $value) {
+            if (! in_array($key, self::DEVICE_KEYS, true) || $key === 'pbx_type') {
+                continue;
+            }
+            $scoped['talkphone_'.$key] = $value;
+        }
+
+        return $scoped;
+    }
+
+    /**
+     * @param  array<string, mixed>  $domain
+     * @return array<string, mixed>
+     */
+    private static function overrideValues(string $type, array $domain): array
+    {
+        $stored = $domain['talkphone_profile_'.$type] ?? null;
+        if (is_string($stored)) {
+            $decoded = json_decode($stored, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        if (is_array($stored)) {
+            return $stored;
+        }
+        $defaultType = self::pbxType([
+            'set' => array_key_exists('talkphone_pbx_type', $domain),
+            'value' => $domain['talkphone_pbx_type'] ?? '',
+        ]);
+        if ($type !== $defaultType) {
+            return [];
+        }
+        $legacy = [];
+        foreach (self::DEVICE_KEYS as $key) {
+            if ($key === 'pbx_type') {
+                continue;
+            }
+            $name = 'talkphone_'.$key;
+            if (array_key_exists($name, $domain) && ($key === 'voicemail_number' || ! self::blank($domain[$name]))) {
+                $legacy[$key] = $domain[$name];
+            }
+        }
+
+        return $legacy;
+    }
+
+    private static function pbxType(array $picked): string
+    {
+        $value = strtolower(trim((string) ($picked['value'] ?? '')));
+
+        return array_key_exists($value, self::profiles()) ? $value : self::DEFAULT_PBX_TYPE;
+    }
+
+
+    /**
+     * Ids stored by the TalkPhone app. Server settings keep their own ids.
+     */
+    public static function phonePbxType(string $type): string
+    {
+        return match ($type) {
+            'mitel_mx_one', 'mitel_mxone' => 'mitel_mxone',
+            'mitel_mivoice_business', 'mitel_mivb' => 'mitel_mivb',
+            'other_sip', 'other' => 'other',
+            default => 'talk',
+        };
+    }
+
+
+    /**
+     * @return list<string>
+     */
+    private static function codecList(string $value): array
+    {
+        $parts = preg_split('/\s*,\s*/', trim($value)) ?: [];
+
+        return array_values(array_filter($parts, fn (string $part) => $part !== ''));
+    }
+
+    private static function transport(array $picked, string $fallback): string
     {
         $value = strtoupper(trim((string) ($picked['value'] ?? '')));
 
-        return in_array($value, ['WSS', 'WS', 'TLS', 'TCP'], true) ? $value : 'WSS';
+        return in_array($value, ['WSS', 'WS', 'TLS', 'TCP', 'UDP'], true) ? $value : strtoupper($fallback);
     }
 
-    private static function port(array $picked, string $transport): int
+    /**
+     * @param  array<string, string>  $profile
+     */
+    private static function port(array $picked, string $transport, array $profile): int
     {
         if ($picked['set'] && is_numeric($picked['value'])) {
             $port = (int) $picked['value'];
@@ -203,18 +945,23 @@ class TalkPhoneSettings
             }
         }
 
+        if (strtoupper($transport) === strtoupper($profile['transport']) && is_numeric($profile['port'])) {
+            return (int) $profile['port'];
+        }
+
         return match ($transport) {
             'WS' => 5066,
             'TCP' => 5060,
+            'UDP' => 5060,
             'TLS' => 5061,
             default => 7443,
         };
     }
 
-    private static function wsPath(array $picked): string
+    private static function wsPath(array $picked, string $fallback): string
     {
         if (! $picked['set']) {
-            return '';
+            $picked = ['set' => true, 'value' => $fallback];
         }
         $path = trim((string) $picked['value']);
         if ($path === '') {
@@ -224,8 +971,12 @@ class TalkPhoneSettings
         return str_starts_with($path, '/') ? $path : '/'.$path;
     }
 
-    private static function dndMode(array $picked): string
+    private static function dndMode(array $picked, string $fallback): string
     {
+        if (! $picked['set']) {
+            return strtolower($fallback) === 'server' ? 'server' : 'local';
+        }
+
         $value = strtolower(trim((string) ($picked['value'] ?? '')));
 
         return $value === 'server' ? 'server' : 'local';
@@ -241,20 +992,24 @@ class TalkPhoneSettings
         return $code === '' ? $fallback : $code;
     }
 
-    private static function mediaTransport(array $picked): string
+    private static function mediaTransport(array $picked, string $fallback): string
     {
         $value = strtoupper(trim((string) ($picked['value'] ?? '')));
+        if ($value === 'RTP' || $value === 'SRTP') {
+            return $value;
+        }
 
-        return $value === 'RTP' ? 'RTP' : 'SRTP';
+        return strtoupper($fallback) === 'RTP' ? 'RTP' : 'SRTP';
     }
 
     /**
+     * @param  list<string>  $fallback
      * @return list<string>
      */
-    private static function codecs(array $picked): array
+    private static function codecs(array $picked, array $fallback): array
     {
         if (! $picked['set']) {
-            return self::DEFAULT_CODECS;
+            return $fallback;
         }
 
         $raw = $picked['value'];
@@ -272,16 +1027,17 @@ class TalkPhoneSettings
             }
         }
 
-        return $codecs === [] ? self::DEFAULT_CODECS : $codecs;
+        return $codecs === [] ? $fallback : $codecs;
     }
 
     /**
+     * @param  list<string>  $fallback
      * @return list<string>
      */
-    private static function videoCodecs(array $picked): array
+    private static function videoCodecs(array $picked, array $fallback): array
     {
         if (! $picked['set']) {
-            return self::DEFAULT_VIDEO_CODECS;
+            return $fallback;
         }
 
         $value = strtolower(trim((string) $picked['value']));
@@ -298,10 +1054,10 @@ class TalkPhoneSettings
             }
         }
 
-        return $codecs === [] ? self::DEFAULT_VIDEO_CODECS : $codecs;
+        return $codecs === [] ? $fallback : $codecs;
     }
 
-    private static function expires(array $picked): int
+    private static function expires(array $picked, int $fallback): int
     {
         if ($picked['set'] && is_numeric($picked['value'])) {
             $expires = (int) $picked['value'];
@@ -310,7 +1066,7 @@ class TalkPhoneSettings
             }
         }
 
-        return 600;
+        return $fallback >= 60 && $fallback <= 86400 ? $fallback : 600;
     }
 
     /**

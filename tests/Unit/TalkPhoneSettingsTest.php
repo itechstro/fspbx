@@ -11,6 +11,7 @@ class TalkPhoneSettingsTest extends TestCase
     {
         $settings = TalkPhoneSettings::resolve([], []);
 
+        $this->assertSame('cloudplay_talk', $settings['pbxType']);
         $this->assertSame('WSS', $settings['transport']);
         $this->assertSame(7443, $settings['port']);
         $this->assertSame('', $settings['wsPath']);
@@ -99,7 +100,8 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('1001', $payload['sipUri']);
         $this->assertSame('secret', $payload['password']);
         $this->assertSame('pbx.example.com', $payload['server']);
-        $this->assertSame('fspbx', $payload['pbxType']);
+        $this->assertSame('', TalkPhoneSettings::resolve([], [])['server']);
+        $this->assertSame('talk', $payload['pbxType']);
         $this->assertSame('local', $payload['dndMode']);
         $this->assertSame('*78', $payload['dndOn']);
         $this->assertSame('*79', $payload['dndOff']);
@@ -138,6 +140,215 @@ class TalkPhoneSettingsTest extends TestCase
             'talkphone_dnd_mode' => 'server',
         ]);
         $this->assertSame('local', $device['dndMode']);
+    }
+
+
+    public function test_payload_uses_the_phone_pbx_ids(): void
+    {
+        $settings = TalkPhoneSettings::resolve([
+            'pbx_type' => 'mitel_mx_one',
+        ], []);
+
+        $this->assertSame('mitel_mx_one', $settings['pbxType']);
+
+        $payload = TalkPhoneSettings::payload('Jane Doe', '1001', 'secret', 'pbx.example.com', '0a65297198ba', $settings);
+
+        $this->assertSame('mitel_mxone', $payload['pbxType']);
+        $this->assertSame('mitel_mivb', TalkPhoneSettings::phonePbxType('mitel_mivoice_business'));
+        $this->assertSame('other', TalkPhoneSettings::phonePbxType('other_sip'));
+        $this->assertSame('talk', TalkPhoneSettings::phonePbxType('cloudplay_talk'));
+    }
+
+    public function test_unknown_pbx_type_uses_the_cloudplay_talk_profile(): void
+    {
+        $settings = TalkPhoneSettings::resolve([
+            'pbx_type' => 'not-a-pbx',
+        ], []);
+
+        $this->assertSame('cloudplay_talk', $settings['pbxType']);
+        $this->assertSame('WSS', $settings['transport']);
+        $this->assertSame(7443, $settings['port']);
+        $this->assertSame('CloudPLAY Talk', TalkPhoneSettings::profile('cloudplay_talk')['label']);
+        $this->assertSame(
+            ['CloudPLAY Talk', 'Mitel MiVoice MX-ONE', 'Mitel MiVoice Business', 'Other SIP Server'],
+            array_column(TalkPhoneSettings::profiles(), 'label')
+        );
+    }
+
+    public function test_saved_pbx_profile_replaces_only_that_type(): void
+    {
+        $profiles = TalkPhoneSettings::profilesWith([
+            'mitel_mx_one' => [
+                'transport' => 'tls',
+                'port' => '5061',
+                'voicemail_number' => '888',
+                'media_transport' => 'rtp',
+            ],
+        ]);
+
+        $this->assertSame('TLS', $profiles['mitel_mx_one']['transport']);
+        $this->assertSame('5061', $profiles['mitel_mx_one']['port']);
+        $this->assertSame('888', $profiles['mitel_mx_one']['voicemail_number']);
+        $this->assertSame('RTP', $profiles['mitel_mx_one']['media_transport']);
+        $this->assertSame('Mitel MiVoice MX-ONE', $profiles['mitel_mx_one']['label']);
+        $this->assertSame('7443', $profiles['cloudplay_talk']['port']);
+        $this->assertSame('UDP', $profiles['mitel_mivoice_business']['transport']);
+        $this->assertSame('5060', $profiles['mitel_mivoice_business']['port']);
+        $this->assertSame('RTP', $profiles['mitel_mivoice_business']['media_transport']);
+    }
+
+    public function test_mx_one_and_mivb_default_to_udp(): void
+    {
+        foreach (['mitel_mx_one', 'mitel_mivoice_business'] as $type) {
+            $settings = TalkPhoneSettings::resolve(['pbx_type' => $type], []);
+
+            $this->assertSame('UDP', $settings['transport']);
+            $this->assertSame(5060, $settings['port']);
+            $this->assertSame('RTP', $settings['mediaTransport']);
+            $this->assertSame(['PCMU', 'PCMA', 'G722'], $settings['codecs']);
+            $this->assertSame(['H264'], $settings['videoCodecs']);
+            $this->assertSame('server', $settings['dndMode']);
+            $this->assertSame('', $settings['voicemailNumber']);
+            $this->assertSame('PCMU,PCMA,G722', TalkPhoneSettings::profile($type)['codec_choices']);
+            $this->assertSame('H264', TalkPhoneSettings::profile($type)['video_codec_choices']);
+        }
+
+        $mxOne = TalkPhoneSettings::resolve(['pbx_type' => 'mitel_mx_one'], []);
+        $this->assertSame('*27#', $mxOne['dndOn']);
+        $this->assertSame('#27#', $mxOne['dndOff']);
+
+        $mivb = TalkPhoneSettings::resolve(['pbx_type' => 'mitel_mivoice_business'], []);
+        $this->assertSame('*5', $mivb['dndOn']);
+        $this->assertSame('#5', $mivb['dndOff']);
+
+        $talk = TalkPhoneSettings::resolve(['pbx_type' => 'cloudplay_talk'], []);
+        $this->assertSame('WSS', $talk['transport']);
+        $this->assertSame(7443, $talk['port']);
+        $this->assertSame('SRTP', $talk['mediaTransport']);
+        $this->assertSame('local', $talk['dndMode']);
+        $this->assertSame('*78', $talk['dndOn']);
+        $this->assertSame('*79', $talk['dndOff']);
+    }
+
+    public function test_tenant_values_stay_on_the_selected_pbx_type(): void
+    {
+        $domain = [
+            'talkphone_pbx_type' => 'cloudplay_talk',
+            'talkphone_transport' => 'WS',
+            'talkphone_profile_mitel_mx_one' => json_encode([
+                'transport' => 'TLS',
+                'port' => '5061',
+            ]),
+        ];
+
+        $mitel = TalkPhoneSettings::resolve(['pbx_type' => 'mitel_mx_one'], $domain);
+        $this->assertSame('TLS', $mitel['transport']);
+        $this->assertSame(5061, $mitel['port']);
+
+        $talk = TalkPhoneSettings::resolve(['pbx_type' => 'cloudplay_talk'], $domain);
+        $this->assertSame('WS', $talk['transport']);
+        $this->assertSame(5066, $talk['port']);
+
+        $other = TalkPhoneSettings::resolve(['pbx_type' => 'other_sip'], $domain);
+        $this->assertSame('WSS', $other['transport']);
+        $this->assertSame(7443, $other['port']);
+
+        $profiles = TalkPhoneSettings::effectiveProfiles($domain);
+        $this->assertSame('TLS', $profiles['mitel_mx_one']['transport']);
+        $this->assertSame('WS', $profiles['cloudplay_talk']['transport']);
+        $this->assertSame('WSS', $profiles['other_sip']['transport']);
+    }
+
+    public function test_push_copies_only_checked_fields_onto_matching_extensions(): void
+    {
+        $keys = TalkPhoneSettings::pushKeys([
+            'push' => ['transport' => true, 'port' => false, 'voicemail_number' => 'yes'],
+        ]);
+        $this->assertSame(['transport', 'voicemail_number'], $keys);
+
+        $this->assertTrue(TalkPhoneSettings::extensionReceivesPush(
+            ['pbx_type' => 'mitel_mx_one', 'transport' => 'TLS'],
+            'mitel_mx_one',
+            'cloudplay_talk',
+            false
+        ));
+        $this->assertFalse(TalkPhoneSettings::extensionReceivesPush(
+            ['pbx_type' => 'cloudplay_talk'],
+            'mitel_mx_one',
+            'cloudplay_talk',
+            false
+        ));
+        $this->assertTrue(TalkPhoneSettings::extensionReceivesPush(
+            [],
+            'mitel_mx_one',
+            'mitel_mx_one',
+            false
+        ));
+        $this->assertTrue(TalkPhoneSettings::extensionReceivesPush(
+            ['pbx_type' => 'cloudplay_talk'],
+            'mitel_mx_one',
+            'cloudplay_talk',
+            true
+        ));
+
+        $updated = TalkPhoneSettings::applyPushedSettings([
+            'pbx_type' => 'mitel_mx_one',
+            'transport' => 'TLS',
+            'port' => '5061',
+            'voicemail_number' => '*97',
+            'custom' => 'keep',
+        ], [
+            'transport' => 'UDP',
+            'voicemail_number' => '',
+            'ws_path' => '',
+        ], ['transport', 'voicemail_number', 'ws_path']);
+
+        $this->assertSame('UDP', $updated['transport']);
+        $this->assertSame('', $updated['voicemail_number']);
+        $this->assertSame('5061', $updated['port']);
+        $this->assertSame('keep', $updated['custom']);
+        $this->assertArrayNotHasKey('ws_path', $updated);
+    }
+
+    public function test_tenant_server_overrides_the_tenant_address(): void
+    {
+        $settings = TalkPhoneSettings::resolve(['pbx_type' => 'mitel_mx_one'], [
+            'talkphone_profile_mitel_mx_one' => json_encode([
+                'server' => 'https://mxone.example.com:5060/sip',
+            ]),
+        ]);
+        $this->assertSame('mxone.example.com', $settings['server']);
+        $this->assertSame('mxone.example.com', TalkPhoneSettings::serverForPayload($settings['server'], 'tenant.example.com'));
+
+        $own = TalkPhoneSettings::resolve([
+            'pbx_type' => 'mitel_mx_one',
+            'server' => 'ext.example.com',
+        ], [
+            'talkphone_profile_mitel_mx_one' => json_encode(['server' => 'mxone.example.com']),
+        ]);
+        $this->assertSame('ext.example.com', $own['server']);
+        $this->assertSame('tenant.example.com', TalkPhoneSettings::serverForPayload('', 'tenant.example.com'));
+    }
+
+    public function test_unticked_tenant_changes_keep_the_extension_value(): void
+    {
+        $hold = TalkPhoneSettings::fieldsToHold([
+            'transport' => 'UDP',
+            'port' => '5060',
+            'voicemail_number' => '*97',
+        ], [
+            'transport' => 'TCP',
+            'port' => '5060',
+            'voicemail_number' => '1000',
+        ], ['voicemail_number']);
+
+        $this->assertSame(['transport' => 'UDP'], $hold);
+
+        $kept = TalkPhoneSettings::applyHeldSettings([
+            'port' => '5070',
+        ], $hold);
+        $this->assertSame('UDP', $kept['transport']);
+        $this->assertSame('5070', $kept['port']);
     }
 
     public function test_video_codecs_follow_the_saved_list(): void

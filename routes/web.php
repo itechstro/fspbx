@@ -467,6 +467,8 @@ Route::group(['middleware' => 'auth'], function () {
     Route::post('/apps/user/talkphone/email', [AppsController::class, 'emailTalkPhone'])->name('apps.user.talkphone.email');
     Route::post('/apps/talkphone/settings/get', [AppsController::class, 'getTalkPhoneTenantSettings'])->name('apps.talkphone.settings.get');
     Route::post('/apps/talkphone/settings/update', [AppsController::class, 'updateTalkPhoneTenantSettings'])->name('apps.talkphone.settings.update');
+    Route::post('/apps/talkphone/profiles/get', [AppsController::class, 'getTalkPhonePbxProfiles'])->name('apps.talkphone.profiles.get');
+    Route::post('/apps/talkphone/profiles/update', [AppsController::class, 'updateTalkPhonePbxProfile'])->name('apps.talkphone.profiles.update');
     Route::post('/apps/users/{extension}/status', [AppsController::class, 'SetStatus'])->name('appsSetStatus');
     Route::get('/apps/email', [AppsController::class, 'emailUser'])->name('emailUser');
 

@@ -99,6 +99,8 @@ class AppsController extends Controller
                     'sync_enterprise_phonebook' => route('apps.cloudplay.enterprise-phonebook.sync'),
                     'get_talkphone_settings' => route('apps.talkphone.settings.get'),
                     'update_talkphone_settings' => route('apps.talkphone.settings.update'),
+                    'get_talkphone_profiles' => route('apps.talkphone.profiles.get'),
+                    'update_talkphone_profile' => route('apps.talkphone.profiles.update'),
                 ],
             ]
         );
@@ -127,16 +129,24 @@ class AppsController extends Controller
             $domain->cloudplay_profile_id = $domain->settings
                 ->firstWhere('domain_setting_subcategory', 'cloudplay_profile_id')
                 ?->domain_setting_value;
-            $talkphone = [];
-            foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
-                $value = $domain->settings
-                    ->firstWhere('domain_setting_subcategory', 'talkphone_'.$key)
-                    ?->domain_setting_value;
-                if ($value !== null && $value !== '') {
-                    $talkphone[$key] = $value;
+            $talkphoneMap = [];
+            foreach ($domain->settings as $setting) {
+                $name = (string) $setting->domain_setting_subcategory;
+                if (str_starts_with($name, 'talkphone_')) {
+                    $talkphoneMap[$name] = $setting->domain_setting_value;
                 }
             }
-            $domain->talkphone = $talkphone;
+            $talkphoneType = strtolower(trim((string) ($talkphoneMap['talkphone_pbx_type'] ?? '')));
+            if (! array_key_exists($talkphoneType, TalkPhoneSettings::builtinProfiles())) {
+                $talkphoneType = TalkPhoneSettings::DEFAULT_PBX_TYPE;
+            }
+            $talkphoneProfile = TalkPhoneSettings::effectiveProfiles($talkphoneMap)[$talkphoneType];
+            $domain->talkphone = [
+                'pbx_type' => $talkphoneType,
+                'transport' => $talkphoneProfile['transport'],
+                'codecs' => $talkphoneProfile['codecs'],
+                'voicemail_number' => $talkphoneProfile['voicemail_number'],
+            ];
         });
 
         return $data;
@@ -185,7 +195,8 @@ class AppsController extends Controller
                             $query->where('domain_setting_category', 'mobile_apps')
                                 ->whereIn('domain_setting_subcategory', array_merge(
                                     ['mobile_app_provider'],
-                                    array_map(fn (string $key) => 'talkphone_'.$key, TalkPhoneSettings::DEVICE_KEYS)
+                                    array_map(fn (string $key) => 'talkphone_'.$key, TalkPhoneSettings::DEVICE_KEYS),
+                                    array_map(fn (string $type) => 'talkphone_profile_'.$type, array_keys(TalkPhoneSettings::builtinProfiles()))
                                 ));
                         });
                     })
@@ -2590,10 +2601,14 @@ class AppsController extends Controller
             'domain_uuid' => ['required', 'uuid'],
         ]);
         $this->assertTalkPhoneDomain($data['domain_uuid']);
+        $stored = TalkPhoneSettings::domainSettingMap($data['domain_uuid']);
 
         return response()->json([
             'domain_uuid' => $data['domain_uuid'],
-            'settings' => $this->talkPhoneTenantSettings($data['domain_uuid']),
+            'settings' => [
+                'pbx_type' => (string) ($stored['talkphone_pbx_type'] ?? ''),
+            ],
+            'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
         ]);
     }
 
@@ -2601,32 +2616,128 @@ class AppsController extends Controller
     {
         $data = $request->validate([
             'domain_uuid' => ['required', 'uuid'],
-            'settings' => ['required', 'array'],
+            'pbx_type' => ['required', 'string'],
+            'profiles' => ['required', 'array'],
         ]);
         $this->assertTalkPhoneDomain($data['domain_uuid']);
+        $type = strtolower(trim($data['pbx_type']));
+        if (! array_key_exists($type, TalkPhoneSettings::builtinProfiles())) {
+            return response()->json([
+                'errors' => ['pbx_type' => [__('Choose a PBX type.')]],
+            ], 422);
+        }
 
-        foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
-            $value = trim((string) ($data['settings'][$key] ?? ''));
-            $match = [
-                'domain_uuid' => $data['domain_uuid'],
-                'domain_setting_category' => 'mobile_apps',
-                'domain_setting_subcategory' => 'talkphone_'.$key,
-            ];
-            if ($value === '') {
-                DomainSettings::query()->where($match)->delete();
+        $before = TalkPhoneSettings::domainSettingMap($data['domain_uuid']);
+        $oldProfiles = TalkPhoneSettings::effectiveProfiles($before);
+        $oldType = TalkPhoneSettings::effectiveExtensionType([], (string) ($before['talkphone_pbx_type'] ?? ''));
+        $pushRequests = [];
+        $selectedPush = [];
+        foreach ($data['profiles'] as $profileType => $values) {
+            if (! is_array($values)) {
                 continue;
             }
-            DomainSettings::updateOrCreate($match, [
-                'domain_setting_name' => 'text',
-                'domain_setting_value' => $value,
-                'domain_setting_enabled' => 'true',
-                'domain_setting_description' => 'TalkPhone default',
+            $profileType = strtolower((string) $profileType);
+            $push = TalkPhoneSettings::pushKeys($values);
+            unset($values['push']);
+            if ($profileType === $type) {
+                $selectedPush = $push;
+            }
+            if (isset($oldProfiles[$profileType])) {
+                $normalized = TalkPhoneSettings::normalizeProfile($values, TalkPhoneSettings::profile($profileType));
+                TalkPhoneSettings::holdExtensionSettings(
+                    $data['domain_uuid'],
+                    $profileType,
+                    $oldType,
+                    TalkPhoneSettings::fieldsToHold($oldProfiles[$profileType], $normalized, $push)
+                );
+            }
+            TalkPhoneSettings::saveDomainProfile($data['domain_uuid'], $profileType, $values);
+            if ($push !== []) {
+                $pushRequests[] = [$profileType, $values, $push];
+            }
+        }
+        if ($oldType !== $type && ! in_array('pbx_type', $selectedPush, true)) {
+            TalkPhoneSettings::holdExtensionSettings($data['domain_uuid'], null, $oldType, [
+                'pbx_type' => $oldType,
             ]);
         }
 
+        DomainSettings::query()->updateOrCreate(
+            [
+                'domain_uuid' => $data['domain_uuid'],
+                'domain_setting_category' => 'mobile_apps',
+                'domain_setting_subcategory' => 'talkphone_pbx_type',
+            ],
+            [
+                'domain_setting_name' => 'text',
+                'domain_setting_value' => $type,
+                'domain_setting_enabled' => 'true',
+                'domain_setting_description' => 'TalkPhone default PBX type',
+            ]
+        );
+        foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
+            if ($key === 'pbx_type') {
+                continue;
+            }
+            DomainSettings::query()->where([
+                'domain_uuid' => $data['domain_uuid'],
+                'domain_setting_category' => 'mobile_apps',
+                'domain_setting_subcategory' => 'talkphone_'.$key,
+            ])->delete();
+        }
+
+        $extensionCount = 0;
+        foreach ($pushRequests as [$profileType, $values, $push]) {
+            if ($profileType !== $type) {
+                $push = array_values(array_filter($push, fn (string $key) => $key !== 'pbx_type'));
+            }
+            $extensionCount += TalkPhoneSettings::pushToExtensions($data['domain_uuid'], $profileType, $values, $push);
+        }
+        $stored = TalkPhoneSettings::domainSettingMap($data['domain_uuid']);
+        $message = $pushRequests === []
+            ? __('TalkPhone settings saved.')
+            : __('TalkPhone settings saved. Pushed the selected settings to :count extensions.', ['count' => $extensionCount]);
+
         return response()->json([
-            'messages' => ['success' => [__('TalkPhone settings saved.')]],
-            'settings' => $this->talkPhoneTenantSettings($data['domain_uuid']),
+            'messages' => ['success' => [$message]],
+            'settings' => ['pbx_type' => $type],
+            'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
+        ]);
+    }
+
+    public function getTalkPhonePbxProfiles()
+    {
+        return response()->json([
+            'profiles' => TalkPhoneSettings::profiles(),
+        ]);
+    }
+
+    public function updateTalkPhonePbxProfile(Request $request)
+    {
+        $data = $request->validate([
+            'pbx_type' => ['required', 'string'],
+            'settings' => ['required', 'array'],
+        ]);
+        $type = strtolower(trim($data['pbx_type']));
+        $settings = $data['settings'];
+        $push = TalkPhoneSettings::pushKeys($settings);
+        unset($settings['push']);
+        if (! TalkPhoneSettings::saveProfile($type, $settings)) {
+            return response()->json([
+                'errors' => ['pbx_type' => [__('Choose a PBX type.')]],
+            ], 422);
+        }
+        $counts = TalkPhoneSettings::pushToTenants($type, $settings, $push);
+        $message = $push === []
+            ? __('TalkPhone PBX type saved.')
+            : __('TalkPhone PBX type saved. Pushed the selected settings to :tenants tenants and :extensions extensions.', [
+                'tenants' => $counts['tenants'],
+                'extensions' => $counts['extensions'],
+            ]);
+
+        return response()->json([
+            'messages' => ['success' => [$message]],
+            'profiles' => TalkPhoneSettings::profiles(),
         ]);
     }
 
@@ -2634,7 +2745,7 @@ class AppsController extends Controller
     {
         $data = $request->validate([
             'extension_uuid' => ['required', 'uuid'],
-            'settings' => ['required', 'array'],
+            'settings' => ['present', 'array'],
         ]);
 
         $user = $this->talkPhoneUserForExtension($data['extension_uuid']);
@@ -2809,37 +2920,19 @@ class AppsController extends Controller
     {
         $payload = $provision->payloadForMobileApp($user);
         unset($payload['password']);
+        $stored = TalkPhoneSettings::domainSettingMap((string) $user->domain_uuid);
 
         return [
             'mac' => $payload['mac'],
             'url' => $provision->provisionUrlForMobileApp($user),
             'server' => $payload['server'],
             'settings' => is_array($user->settings) ? $user->settings : [],
-            'defaults' => $this->talkPhoneTenantSettings($user->domain_uuid),
+            'defaults' => [
+                'pbx_type' => (string) ($stored['talkphone_pbx_type'] ?? ''),
+            ],
+            'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
             'summary' => $payload,
         ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function talkPhoneTenantSettings(string $domainUuid): array
-    {
-        $stored = DomainSettings::query()
-            ->where('domain_uuid', $domainUuid)
-            ->where('domain_setting_category', 'mobile_apps')
-            ->whereIn('domain_setting_subcategory', array_map(
-                fn (string $key) => 'talkphone_'.$key,
-                TalkPhoneSettings::DEVICE_KEYS
-            ))
-            ->pluck('domain_setting_value', 'domain_setting_subcategory');
-
-        $settings = [];
-        foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
-            $settings[$key] = (string) ($stored['talkphone_'.$key] ?? '');
-        }
-
-        return $settings;
     }
 
     private function assertTalkPhoneDomain(string $domainUuid): void

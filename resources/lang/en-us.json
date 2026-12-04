@@ -6307,5 +6307,15 @@
     "Used in this order.": "Used in this order.",
     "Used in this order. Clear every box for no video.": "Used in this order. Clear every box for no video.",
     "Video codecs": "Video codecs",
-    "Clear every box for no video.": "Clear every box for no video."
+    "Clear every box for no video.": "Clear every box for no video.",
+    "PBX type": "PBX type",
+    "CloudPLAY Talk server": "CloudPLAY Talk server",
+    "CloudPLAY Talk": "CloudPLAY Talk",
+    "Mitel MiVoice MX-ONE": "Mitel MiVoice MX-ONE",
+    "Mitel MiVoice Business": "Mitel MiVoice Business",
+    "Other SIP Server": "Other SIP Server",
+    "Choosing a PBX type fills these fields from the Mobile Apps settings. Change a field to keep a different value for this extension.": "Choosing a PBX type fills these fields from the Mobile Apps settings. Change a field to keep a different value for this extension.",
+    "TalkPhone settings saved. Pushed the selected settings to :count extensions.": "TalkPhone settings saved. Pushed the selected settings to :count extensions.",
+    "TalkPhone PBX type saved. Pushed the selected settings to :tenants tenants and :extensions extensions.": "TalkPhone PBX type saved. Pushed the selected settings to :tenants tenants and :extensions extensions.",
+    "Server address": "Server address"
 }

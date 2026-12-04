@@ -49,19 +49,19 @@ class TalkPhoneProvisionService
         $sipUri = trim((string) $extension->extension);
         $password = trim((string) $extension->password);
         $displayName = trim((string) $extension->effective_caller_id_name);
-        $server = (string) Domain::query()
+        $domainName = (string) Domain::query()
             ->where('domain_uuid', $user->domain_uuid)
             ->value('domain_name');
         $mac = TalkPhoneSettings::normalizeMac((string) $user->device_mac);
+        $stored = is_array($user->settings) ? $user->settings : [];
+        $settings = TalkPhoneSettings::resolve($stored, $this->domainSettings((string) $user->domain_uuid));
+        $server = TalkPhoneSettings::serverForPayload((string) ($settings['server'] ?? ''), $domainName);
 
         if ($sipUri === '' || $password === '' || $server === '' || $mac === null) {
             throw new TalkPhoneProvisionException(
                 'The extension needs a number, SIP password, server, and MAC address.'
             );
         }
-
-        $stored = is_array($user->settings) ? $user->settings : [];
-        $settings = TalkPhoneSettings::resolve($stored, $this->domainSettings((string) $user->domain_uuid));
 
         return TalkPhoneSettings::payload($displayName, $sipUri, $password, $server, $mac, $settings);
     }
@@ -312,16 +312,7 @@ class TalkPhoneProvisionService
      */
     private function domainSettings(string $domainUuid): array
     {
-        $settings = [];
-        foreach (TalkPhoneSettings::DEVICE_KEYS as $key) {
-            $name = 'talkphone_'.$key;
-            $value = get_domain_setting($name, $domainUuid);
-            if ($value !== null) {
-                $settings[$name] = $value;
-            }
-        }
-
-        return $settings;
+        return TalkPhoneSettings::domainSettingMap($domainUuid);
     }
 
     private function assertTalkPhone(Devices $device): void

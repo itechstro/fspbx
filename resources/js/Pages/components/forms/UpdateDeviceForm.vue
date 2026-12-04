@@ -1091,6 +1091,7 @@
                                                         <div v-if="talkphonePreview.summary?.displayName"><strong>{{ $t('Name') }}:</strong> {{ talkphonePreview.summary.displayName }}</div>
                                                         <div><strong>{{ $t('Extension') }}:</strong> {{ talkphonePreview.summary?.sipUri }}</div>
                                                         <div><strong>{{ $t('Server') }}:</strong> {{ talkphonePreview.summary?.server }}</div>
+                                                        <div><strong>{{ $t('PBX type') }}:</strong> {{ talkphonePbxTypeLabel(talkphonePreview.summary?.pbxType) }}</div>
                                                         <div><strong>{{ $t('Transport') }}:</strong> {{ talkphonePreview.summary?.transport }} :{{ talkphonePreview.summary?.port }}</div>
                                                         <div><strong>{{ $t('Voicemail') }}:</strong> {{ talkphonePreview.summary?.voicemailNumber || $t('Hidden') }}</div>
                                                         <div><strong>{{ $t('Do Not Disturb') }}:</strong> {{ talkphonePreview.summary?.dndMode === 'server' ? $t('On the server') : $t('On this phone') }} ({{ talkphonePreview.summary?.dndOn || '*78' }} / {{ talkphonePreview.summary?.dndOff || '*79' }})</div>
@@ -1674,6 +1675,12 @@ const keyTypesWithSelect = KEY_TYPES_WITH_VALUE_SELECT
 const keyTypesWithValueText = KEY_TYPES_WITH_VALUE_TEXT
 
 const talkphonePreview = ref(null)
+const talkphonePbxTypeLabel = (type) => ({
+    cloudplay_talk: trans('CloudPLAY Talk'),
+    mitel_mx_one: trans('Mitel MiVoice MX-ONE'),
+    mitel_mivoice_business: trans('Mitel MiVoice Business'),
+    other_sip: trans('Other SIP Server'),
+}[type] || trans('CloudPLAY Talk'))
 const talkphonePreviewError = ref('')
 const talkphoneEmailSending = ref(false)
 const talkphoneQrStamp = ref(Date.now())

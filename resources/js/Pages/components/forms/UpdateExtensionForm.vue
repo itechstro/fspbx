@@ -1643,35 +1643,42 @@
                                                     :conditions="[() => mobileAppOptions?.provider === 'talkphone' && mobileAppOptions?.mobile_app?.status == 1]">
                                                     <div class="mt-4 rounded-md border border-gray-200 bg-gray-50 p-4 text-sm">
                                                         <h3 class="font-semibold text-gray-900">{{ $t('TalkPhone settings') }}</h3>
-                                                        <p class="mt-1 text-xs text-gray-500">{{ $t('Tenant defaults are shown. Change a field to override it for this extension.') }}</p>
+                                                        <p class="mt-1 text-xs text-gray-500">{{ $t('Choosing a PBX type fills these fields from the Mobile Apps settings. Change a field to keep a different value for this extension.') }}</p>
+                                                        <label class="mt-4 block">{{ $t('PBX type') }}
+                                                            <select v-model="talkphoneSettings.pbx_type" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                                                <option v-for="(profile, id) in talkphoneProfiles" :key="id" :value="id">{{ $t(profile.label) }}</option>
+                                                            </select>
+                                                        </label>
                                                         <div class="mt-4 space-y-4">
                                                             <section>
                                                                 <h4 class="text-sm font-semibold text-gray-900">{{ $t('Connection') }}</h4>
                                                                 <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                                    <label class="block sm:col-span-2">{{ $t('Server address') }}
+                                                                        <input v-model="talkphoneSettings.server" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneInheritedText('server') || talkphoneAccountServer" />
+                                                                    </label>
                                                                     <label class="block">{{ $t('Transport') }}
                                                                         <select v-model="talkphoneSettings.transport" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                                                            <option value="">{{ talkphoneDefaultLabel(talkphoneDefaults.transport) }}</option>
                                                                             <option>WSS</option>
                                                                             <option>WS</option>
                                                                             <option>TLS</option>
                                                                             <option>TCP</option>
+                                                                            <option>UDP</option>
                                                                         </select>
                                                                     </label>
                                                                     <label class="block">{{ $t('Port') }}
-                                                                        <input v-model="talkphoneSettings.port" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.port || ''" />
+                                                                        <input v-model="talkphoneSettings.port" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.port || talkphoneActiveProfile.port" />
                                                                     </label>
                                                                     <label class="block">{{ $t('WebSocket path') }}
-                                                                        <input v-model="talkphoneSettings.ws_path" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.ws_path || ''" />
+                                                                        <input v-model="talkphoneSettings.ws_path" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.ws_path || talkphoneActiveProfile.ws_path" />
                                                                     </label>
                                                                     <label class="block">{{ $t('Media') }}
                                                                         <select v-model="talkphoneSettings.media_transport" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                                                            <option value="">{{ talkphoneDefaultLabel(talkphoneDefaults.media_transport) }}</option>
                                                                             <option>SRTP</option>
                                                                             <option>RTP</option>
                                                                         </select>
                                                                     </label>
                                                                     <label class="block">{{ $t('Register expiry') }}
-                                                                        <input v-model="talkphoneSettings.register_expires" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.register_expires || ''" />
+                                                                        <input v-model="talkphoneSettings.register_expires" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.register_expires || talkphoneActiveProfile.register_expires" />
                                                                     </label>
                                                                     <label class="flex items-center gap-2 self-end pb-2">
                                                                         <input type="checkbox" v-model="talkphoneSettings.allow_bad_certificate" />
@@ -1686,18 +1693,19 @@
                                                                         <legend class="text-sm text-gray-900">{{ $t('Codecs') }}</legend>
                                                                         <div class="mt-2 space-y-1">
                                                                             <div v-for="(codec, index) in talkphoneCodecRows.codecs" :key="codec.value"
-                                                                                draggable="true"
-                                                                                class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5"
-                                                                                @dragstart="startTalkphoneCodecDrag('codecs', index, $event)"
+                                                                                class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5"
                                                                                 @dragover.prevent
                                                                                 @drop="dropTalkphoneCodec(talkphoneSettings, 'codecs', index)">
-                                                                                <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                                                                </svg>
-                                                                                <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
-                                                                                    @mousedown.stop
-                                                                                    @click.prevent="toggleTalkphoneCodec(talkphoneSettings, 'codecs', codec.value)" />
-                                                                                {{ codec.label }}
+                                                                                <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                                                                    @dragstart="startTalkphoneCodecDrag('codecs', index, $event)">
+                                                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                                                                    </svg>
+                                                                                </span>
+                                                                                <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(talkphoneSettings, 'codecs', codec.value)">
+                                                                                    <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                                                                    {{ codec.label }}
+                                                                                </label>
                                                                             </div>
                                                                         </div>
                                                                         <p class="mt-2 text-xs text-gray-500">{{ $t('Drag to reorder the priority of the codecs.') }}</p>
@@ -1706,18 +1714,19 @@
                                                                         <legend class="text-sm text-gray-900">{{ $t('Video codecs') }}</legend>
                                                                         <div class="mt-2 space-y-1">
                                                                             <div v-for="(codec, index) in talkphoneCodecRows.video_codecs" :key="codec.value"
-                                                                                draggable="true"
-                                                                                class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5"
-                                                                                @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)"
+                                                                                class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5"
                                                                                 @dragover.prevent
                                                                                 @drop="dropTalkphoneCodec(talkphoneSettings, 'video_codecs', index)">
-                                                                                <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                                                                </svg>
-                                                                                <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
-                                                                                    @mousedown.stop
-                                                                                    @click.prevent="toggleTalkphoneCodec(talkphoneSettings, 'video_codecs', codec.value)" />
-                                                                                {{ codec.label }}
+                                                                                <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                                                                    @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)">
+                                                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                                                                    </svg>
+                                                                                </span>
+                                                                                <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(talkphoneSettings, 'video_codecs', codec.value)">
+                                                                                    <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                                                                    {{ codec.label }}
+                                                                                </label>
                                                                             </div>
                                                                         </div>
                                                                         <p class="mt-2 text-xs text-gray-500">{{ $t('Drag to reorder the priority of the codecs.') }} {{ $t('Clear every box for no video.') }}</p>
@@ -1728,21 +1737,20 @@
                                                                 <h4 class="text-sm font-semibold text-gray-900">{{ $t('Features') }}</h4>
                                                                 <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                                     <label class="block">{{ $t('Voicemail number') }}
-                                                                        <input v-model="talkphoneSettings.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.voicemail_number || ''" />
+                                                                        <input v-model="talkphoneSettings.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.voicemail_number || talkphoneActiveProfile.voicemail_number" />
                                                                     </label>
                                                                     <label class="block">{{ $t('Do Not Disturb') }}
                                                                         <select v-model="talkphoneSettings.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
-                                                                            <option value="">{{ talkphoneDefaultLabel(talkphoneDefaults.dnd_mode === 'server' ? 'On the server' : 'On this phone') }}</option>
                                                                             <option value="local">{{ $t('On this phone') }}</option>
                                                                             <option value="server">{{ $t('On the server') }}</option>
                                                                         </select>
                                                                     </label>
                                                                     <div v-if="talkphoneServerDnd" class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
                                                                         <label class="block">{{ $t('DND on code') }}
-                                                                            <input v-model="talkphoneSettings.dnd_on" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_on || '*78'" />
+                                                                            <input v-model="talkphoneSettings.dnd_on" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_on || talkphoneActiveProfile.dnd_on" />
                                                                         </label>
                                                                         <label class="block">{{ $t('DND off code') }}
-                                                                            <input v-model="talkphoneSettings.dnd_off" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_off || '*79'" />
+                                                                            <input v-model="talkphoneSettings.dnd_off" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_off || talkphoneActiveProfile.dnd_off" />
                                                                         </label>
                                                                     </div>
                                                                 </div>
@@ -1750,7 +1758,7 @@
                                                         </div>
                                                         <button type="button" class="mt-3 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white"
                                                             :disabled="talkphoneSettingsSaving"
-                                                            @click="saveTalkPhoneSettings">
+                                                            @click.stop.prevent="saveTalkPhoneSettings">
                                                             {{ $t('Save settings') }}
                                                         </button>
                                                     </div>
@@ -2352,6 +2360,8 @@ const mobileAppOptions = ref(null)
 const talkphoneEmailSending = ref(false)
 const talkphoneSettingsSaving = ref(false)
 const talkphoneSettings = ref({
+    pbx_type: '',
+    server: '',
     transport: '',
     port: '',
     ws_path: '',
@@ -2366,6 +2376,38 @@ const talkphoneSettings = ref({
     register_expires: '',
 })
 const talkphoneDefaults = ref({})
+const talkphoneSettingsLoaded = ref(false)
+const talkphoneApplying = ref(false)
+const talkphoneStoredOverrides = ref({})
+const talkphoneAccountServer = ref('')
+const cloudplayTalkProfile = {
+    label: 'CloudPLAY Talk',
+    transport: 'WSS',
+    port: '7443',
+    server: '',
+    ws_path: '',
+    media_transport: 'SRTP',
+    voicemail_number: '*97',
+    dnd_mode: 'local',
+    dnd_on: '*78',
+    dnd_off: '*79',
+    codecs: 'opus,G722,PCMU,PCMA',
+    video_codecs: 'VP8,H264',
+    codec_choices: 'opus,G722,PCMU,PCMA',
+    video_codec_choices: 'VP8,VP9,H264,AV1',
+    allow_bad_certificate: 'false',
+    register_expires: '600',
+}
+const talkphoneProfiles = ref({
+    cloudplay_talk: cloudplayTalkProfile,
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server' },
+})
+const talkphoneKnownType = (type) => talkphoneProfiles.value[type] ? type : 'cloudplay_talk'
+const talkphoneInheritedType = () => talkphoneKnownType(talkphoneDefaults.value.pbx_type || 'cloudplay_talk')
+const talkphoneActiveType = computed(() => talkphoneKnownType(talkphoneSettings.value.pbx_type || talkphoneInheritedType()))
+const talkphoneActiveProfile = computed(() => talkphoneProfiles.value[talkphoneActiveType.value] || talkphoneProfiles.value.cloudplay_talk)
 const talkphoneTruthy = (value) => ['1', 'true', 'yes', 'on', true].includes(
     typeof value === 'string' ? value.toLowerCase() : value
 )
@@ -2373,29 +2415,80 @@ const talkphoneOwnValue = (saved, key) => {
     const value = saved?.[key]
     return value !== undefined && value !== null && String(value).trim() !== ''
 }
-const talkphoneDefaultLabel = (value) => value ? `Default (${value})` : 'Default'
+const talkphoneSelectFields = ['transport', 'media_transport', 'dnd_mode']
+const talkphoneCanonicalSelect = (key, value) => {
+    const current = String(value ?? '').trim()
+    if (key === 'dnd_mode') return current.toLowerCase() === 'server' ? 'server' : 'local'
+    return current.toUpperCase()
+}
+const talkphoneInheritedSelect = (key, profile = talkphoneActiveProfile.value) => {
+    const tenant = String(talkphoneDefaults.value[key] ?? '').trim()
+    if (tenant) return talkphoneCanonicalSelect(key, tenant)
+    return talkphoneCanonicalSelect(key, profile?.[key])
+}
+const talkphoneInheritedText = (key, profile = talkphoneActiveProfile.value) => {
+    const tenant = String(talkphoneDefaults.value[key] ?? '').trim()
+    if (tenant) return tenant
+    return String(profile?.[key] ?? '').trim()
+}
+const copyTalkphoneProfile = (form, profile) => {
+    form.server = String(profile.server ?? '')
+    form.transport = talkphoneCanonicalSelect('transport', profile.transport)
+    form.port = String(profile.port ?? '')
+    form.ws_path = String(profile.ws_path ?? '')
+    form.media_transport = talkphoneCanonicalSelect('media_transport', profile.media_transport)
+    form.voicemail_number = String(profile.voicemail_number ?? '')
+    form.dnd_mode = talkphoneCanonicalSelect('dnd_mode', profile.dnd_mode)
+    form.dnd_on = String(profile.dnd_on ?? '')
+    form.dnd_off = String(profile.dnd_off ?? '')
+    form.codecs = String(profile.codecs ?? '')
+    form.video_codecs = String(profile.video_codecs ?? '')
+    form.allow_bad_certificate = talkphoneTruthy(profile.allow_bad_certificate)
+    form.register_expires = String(profile.register_expires ?? '')
+}
 const talkphoneServerDnd = computed(() => {
     const mode = String(talkphoneSettings.value.dnd_mode || '').trim().toLowerCase()
     if (mode === 'server') return true
     if (mode === 'local') return false
-    return String(talkphoneDefaults.value.dnd_mode || '').trim().toLowerCase() === 'server'
+    return String(talkphoneDefaults.value.dnd_mode || talkphoneActiveProfile.value.dnd_mode || '').trim().toLowerCase() === 'server'
 })
-const talkphoneAudioCodecs = [
-    { value: 'opus', label: 'Opus' },
-    { value: 'G722', label: 'G.722' },
-    { value: 'PCMU', label: 'PCMU' },
-    { value: 'PCMA', label: 'PCMA' },
-]
-const talkphoneVideoCodecs = [
-    { value: 'VP8', label: 'VP8' },
-    { value: 'VP9', label: 'VP9' },
-    { value: 'H264', label: 'H.264' },
-    { value: 'AV1', label: 'AV1' },
-]
-const talkphoneCodecCatalog = (field) => field === 'video_codecs' ? talkphoneVideoCodecs : talkphoneAudioCodecs
-const talkphoneCodecFallback = (field) => field === 'video_codecs' ? 'VP8,H264' : 'opus,G722,PCMU,PCMA'
-const talkphoneParseCodecs = (value, field) => {
-    const allowed = new Map(talkphoneCodecCatalog(field).map((codec) => [codec.value.toLowerCase(), codec.value]))
+const talkphoneCodecLabels = {
+    opus: 'Opus',
+    g722: 'G.722',
+    pcmu: 'PCMU',
+    pcma: 'PCMA',
+    vp8: 'VP8',
+    vp9: 'VP9',
+    h264: 'H.264',
+    av1: 'AV1',
+}
+const talkphoneCodecValue = {
+    opus: 'opus',
+    g722: 'G722',
+    pcmu: 'PCMU',
+    pcma: 'PCMA',
+    vp8: 'VP8',
+    vp9: 'VP9',
+    h264: 'H264',
+    av1: 'AV1',
+}
+const talkphoneCodecCatalog = (field, profile = talkphoneActiveProfile.value) => {
+    const choices = field === 'video_codecs'
+        ? (profile?.video_codec_choices || 'VP8,VP9,H264,AV1')
+        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA')
+    const rows = []
+    String(choices).split(',').forEach((part) => {
+        const value = talkphoneCodecValue[part.trim().toLowerCase()]
+        if (!value || rows.some((row) => row.value === value)) return
+        rows.push({ value, label: talkphoneCodecLabels[value.toLowerCase()] || value })
+    })
+    return rows
+}
+const talkphoneCodecFallback = (field, profile = talkphoneActiveProfile.value) => field === 'video_codecs'
+    ? profile?.video_codecs
+    : profile?.codecs
+const talkphoneParseCodecs = (value, field, profile = talkphoneActiveProfile.value) => {
+    const allowed = new Map(talkphoneCodecCatalog(field, profile).map((codec) => [codec.value.toLowerCase(), codec.value]))
     const picked = []
     String(value || '').split(',').forEach((part) => {
         const canonical = allowed.get(part.trim().toLowerCase())
@@ -2403,23 +2496,23 @@ const talkphoneParseCodecs = (value, field) => {
     })
     return picked
 }
-const talkphoneDisplayedCodecs = (value, field) => {
+const talkphoneDisplayedCodecs = (value, field, profile = talkphoneActiveProfile.value) => {
     if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return []
-    const picked = talkphoneParseCodecs(value, field)
+    const picked = talkphoneParseCodecs(value, field, profile)
     if (picked.length) return picked
-    return talkphoneParseCodecs(talkphoneCodecFallback(field), field)
+    return talkphoneParseCodecs(talkphoneCodecFallback(field, profile), field, profile)
 }
-const talkphoneEffectiveCodecs = (value, field) => {
+const talkphoneEffectiveCodecs = (value, field, profile = talkphoneActiveProfile.value) => {
     if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return 'none'
-    const picked = talkphoneParseCodecs(value, field)
-    return picked.length ? picked.join(',') : talkphoneCodecFallback(field)
+    const picked = talkphoneParseCodecs(value, field, profile)
+    return picked.length ? picked.join(',') : talkphoneCodecFallback(field, profile)
 }
 const talkphoneCodecRows = ref({ codecs: [], video_codecs: [] })
 const talkphoneCodecDrag = ref({ field: null, index: null })
-const buildTalkphoneCodecRows = (value, field) => {
-    const catalog = talkphoneCodecCatalog(field)
+const buildTalkphoneCodecRows = (value, field, profile = talkphoneActiveProfile.value) => {
+    const catalog = talkphoneCodecCatalog(field, profile)
     const labels = new Map(catalog.map((codec) => [codec.value.toLowerCase(), codec.label]))
-    const selected = talkphoneDisplayedCodecs(value, field)
+    const selected = talkphoneDisplayedCodecs(value, field, profile)
     const selectedKeys = new Set(selected.map((codec) => codec.toLowerCase()))
     const rows = selected.map((codec) => ({
         value: catalog.find((item) => item.value.toLowerCase() === codec.toLowerCase())?.value || codec,
@@ -2434,9 +2527,10 @@ const buildTalkphoneCodecRows = (value, field) => {
     return rows
 }
 const syncTalkphoneCodecRows = (form) => {
+    const profile = talkphoneProfiles.value[form?.pbx_type] || talkphoneActiveProfile.value
     talkphoneCodecRows.value = {
-        codecs: buildTalkphoneCodecRows(form.codecs, 'codecs'),
-        video_codecs: buildTalkphoneCodecRows(form.video_codecs, 'video_codecs'),
+        codecs: buildTalkphoneCodecRows(form.codecs, 'codecs', profile),
+        video_codecs: buildTalkphoneCodecRows(form.video_codecs, 'video_codecs', profile),
     }
 }
 const writeTalkphoneCodecField = (form, field) => {
@@ -2472,25 +2566,75 @@ const dropTalkphoneCodec = (form, field, index) => {
     writeTalkphoneCodecField(form, field)
 }
 syncTalkphoneCodecRows(talkphoneSettings.value)
+watch(() => talkphoneSettings.value.pbx_type, (next, previous) => {
+    if (talkphoneApplying.value) return
+    const previousType = talkphoneKnownType(previous || talkphoneInheritedType())
+    const nextType = talkphoneKnownType(next || talkphoneInheritedType())
+    if (previousType === nextType) return
+    const nextProfile = talkphoneProfiles.value[nextType]
+    if (!nextProfile) return
+    copyTalkphoneProfile(talkphoneSettings.value, nextProfile)
+    syncTalkphoneCodecRows(talkphoneSettings.value)
+})
+const talkphoneStoredOverrideMap = (saved = {}) => {
+    const stored = {}
+    Object.entries(saved || {}).forEach(([key, value]) => {
+        if (value === undefined || value === null || String(value).trim() === '') return
+        stored[key] = String(value)
+    })
+    return stored
+}
+const talkphoneOverridesMatch = (payload) => {
+    const stored = talkphoneStoredOverrides.value
+    const keys = new Set([...Object.keys(payload), ...Object.keys(stored)])
+    for (const key of keys) {
+        if ((payload[key] ?? '') !== (stored[key] ?? '')) return false
+    }
+    return true
+}
 const applyTalkPhoneForm = (saved = {}, defaults = {}) => {
+    talkphoneApplying.value = true
+    talkphoneStoredOverrides.value = talkphoneStoredOverrideMap(saved)
     talkphoneDefaults.value = defaults || {}
+    const inheritedType = talkphoneKnownType(defaults?.pbx_type || 'cloudplay_talk')
+    const profile = talkphoneProfiles.value[inheritedType] || talkphoneProfiles.value.cloudplay_talk
+    const chosenType = talkphoneKnownType(talkphoneOwnValue(saved, 'pbx_type') ? saved.pbx_type : inheritedType)
+    const chosenProfile = talkphoneProfiles.value[chosenType] || profile
+    const displayedSelect = (key) => {
+        if (talkphoneOwnValue(saved, key)) return talkphoneCanonicalSelect(key, saved[key])
+        if (talkphoneOwnValue(defaults, key)) return talkphoneCanonicalSelect(key, defaults[key])
+        return talkphoneCanonicalSelect(key, chosenProfile[key])
+    }
+    const displayedText = (key) => {
+        if (talkphoneOwnValue(saved, key)) return String(saved[key]).trim()
+        if (talkphoneOwnValue(defaults, key)) return String(defaults[key]).trim()
+        return String(chosenProfile[key] ?? '').trim()
+    }
     talkphoneSettings.value = {
-        transport: talkphoneOwnValue(saved, 'transport') ? saved.transport : (defaults.transport || ''),
-        port: talkphoneOwnValue(saved, 'port') ? saved.port : (defaults.port || ''),
-        ws_path: talkphoneOwnValue(saved, 'ws_path') ? saved.ws_path : (defaults.ws_path || ''),
-        media_transport: talkphoneOwnValue(saved, 'media_transport') ? saved.media_transport : (defaults.media_transport || ''),
-        voicemail_number: talkphoneOwnValue(saved, 'voicemail_number') ? saved.voicemail_number : (defaults.voicemail_number || ''),
-        dnd_mode: talkphoneOwnValue(saved, 'dnd_mode') ? saved.dnd_mode : (defaults.dnd_mode || ''),
-        dnd_on: talkphoneOwnValue(saved, 'dnd_on') ? saved.dnd_on : (defaults.dnd_on || ''),
-        dnd_off: talkphoneOwnValue(saved, 'dnd_off') ? saved.dnd_off : (defaults.dnd_off || ''),
-        codecs: talkphoneOwnValue(saved, 'codecs') ? saved.codecs : (defaults.codecs || ''),
-        video_codecs: talkphoneOwnValue(saved, 'video_codecs') ? saved.video_codecs : (defaults.video_codecs || ''),
+        pbx_type: chosenType,
+        server: displayedText('server'),
+        transport: displayedSelect('transport'),
+        port: displayedText('port'),
+        ws_path: displayedText('ws_path'),
+        media_transport: displayedSelect('media_transport'),
+        voicemail_number: displayedText('voicemail_number'),
+        dnd_mode: displayedSelect('dnd_mode'),
+        dnd_on: displayedText('dnd_on'),
+        dnd_off: displayedText('dnd_off'),
+        codecs: displayedText('codecs'),
+        video_codecs: displayedText('video_codecs'),
         allow_bad_certificate: talkphoneOwnValue(saved, 'allow_bad_certificate')
             ? talkphoneTruthy(saved.allow_bad_certificate)
-            : talkphoneTruthy(defaults.allow_bad_certificate),
-        register_expires: talkphoneOwnValue(saved, 'register_expires') ? saved.register_expires : (defaults.register_expires || ''),
+            : (talkphoneOwnValue(defaults, 'allow_bad_certificate')
+                ? talkphoneTruthy(defaults.allow_bad_certificate)
+                : talkphoneTruthy(chosenProfile.allow_bad_certificate)),
+        register_expires: displayedText('register_expires'),
     }
     syncTalkphoneCodecRows(talkphoneSettings.value)
+    talkphoneSettingsLoaded.value = true
+    nextTick(() => {
+        talkphoneApplying.value = false
+    })
 }
 const showApiTokenModal = ref(false)
 const isDownloading = ref(false);
@@ -2662,6 +2806,10 @@ const submitForm = async (FormData, form$) => {
 
     if (!form$.el$('recording').value) {
         requestData['user_record'] = null;
+    }
+
+    if (talkphoneSettingsLoaded.value && mobileAppOptions.value?.provider === 'talkphone' && props.options.routes.talkphone_settings) {
+        await persistTalkPhoneSettings()
     }
 
     return await form$.$vueform.services.axios.put(props.options.routes.update_route, requestData)
@@ -2861,6 +3009,7 @@ const getDevices = async () => {
 
 const getMobileAppOptions = async () => {
     isMobileAppOptionsLoading.value = true
+    talkphoneSettingsLoaded.value = false
     mobileAppError.value = false
     showMobileAppStateMenu.value = false
     axios.post(props.options.routes.mobile_app_options,
@@ -2883,6 +3032,10 @@ const getMobileAppOptions = async () => {
             }
 
             if (response.data.talkphone) {
+                if (response.data.talkphone.profiles) {
+                    talkphoneProfiles.value = response.data.talkphone.profiles
+                }
+                talkphoneAccountServer.value = response.data.talkphone.server || ''
                 applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
             }
 
@@ -2964,42 +3117,80 @@ const emailTalkPhone = async () => {
     }
 }
 
-const saveTalkPhoneSettings = async () => {
-    talkphoneSettingsSaving.value = true
-    try {
-        const settings = {}
-        for (const [key, value] of Object.entries(talkphoneSettings.value)) {
-            if (key === 'allow_bad_certificate') {
-                const checked = !!value
-                if (checked === talkphoneTruthy(talkphoneDefaults.value[key])) {
-                    continue
-                }
-                settings[key] = checked ? 'true' : 'false'
+const talkphoneOverridePayload = () => {
+    const settings = {}
+    for (const [key, value] of Object.entries(talkphoneSettings.value)) {
+        if (key === 'allow_bad_certificate') {
+            const checked = !!value
+            const inherited = talkphoneOwnValue(talkphoneDefaults.value, key)
+                ? talkphoneTruthy(talkphoneDefaults.value[key])
+                : talkphoneTruthy(talkphoneActiveProfile.value.allow_bad_certificate)
+            if (checked === inherited) {
                 continue
             }
-            if (key === 'codecs' || key === 'video_codecs') {
-                const current = talkphoneEffectiveCodecs(value, key)
-                const inherited = talkphoneEffectiveCodecs(talkphoneDefaults.value[key], key)
-                if (current === inherited) {
-                    continue
-                }
-                settings[key] = current
-                continue
-            }
-            const current = String(value ?? '').trim()
-            const tenantDefault = String(talkphoneDefaults.value[key] ?? '').trim()
-            if (current === '' || current === tenantDefault) {
+            settings[key] = checked ? 'true' : 'false'
+            continue
+        }
+        if (key === 'pbx_type') {
+            const current = talkphoneKnownType(value)
+            const inherited = talkphoneInheritedType()
+            if (current === inherited) {
                 continue
             }
             settings[key] = current
+            continue
         }
-        const response = await axios.post(props.options.routes.talkphone_settings, {
-            extension_uuid: props.options.item.extension_uuid,
-            settings,
-        })
-        if (response.data.talkphone) {
-            applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
+        if (talkphoneSelectFields.includes(key)) {
+            const current = String(value ?? '').trim()
+            const inherited = talkphoneInheritedSelect(key)
+            if (current === '' || current.toLowerCase() === inherited.toLowerCase()) {
+                continue
+            }
+            settings[key] = current
+            continue
         }
+        if (key === 'codecs' || key === 'video_codecs') {
+            const current = talkphoneEffectiveCodecs(value, key)
+            const inherited = talkphoneEffectiveCodecs(talkphoneDefaults.value[key], key)
+            if (current === inherited) {
+                continue
+            }
+            settings[key] = current
+            continue
+        }
+        const current = String(value ?? '').trim()
+        const inherited = talkphoneInheritedText(key)
+        if (current === '' || current === inherited) {
+            continue
+        }
+        settings[key] = current
+    }
+    return settings
+}
+
+const persistTalkPhoneSettings = async () => {
+    const settings = talkphoneOverridePayload()
+    if (talkphoneOverridesMatch(settings)) {
+        return { data: { messages: { success: [trans('TalkPhone settings saved.')] } } }
+    }
+    const response = await axios.post(props.options.routes.talkphone_settings, {
+        extension_uuid: props.options.item.extension_uuid,
+        settings,
+    })
+    if (response.data.talkphone) {
+        if (response.data.talkphone.profiles) {
+            talkphoneProfiles.value = response.data.talkphone.profiles
+        }
+        talkphoneAccountServer.value = response.data.talkphone.server || ''
+        applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
+    }
+    return response
+}
+
+const saveTalkPhoneSettings = async () => {
+    talkphoneSettingsSaving.value = true
+    try {
+        const response = await persistTalkPhoneSettings()
         emit('success', 'success', response.data.messages)
     } catch (error) {
         emit('error', error)

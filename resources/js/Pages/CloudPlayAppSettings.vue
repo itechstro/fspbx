@@ -6,6 +6,10 @@
             <template #title>Mobile Apps</template>
 
             <template #action>
+                <button type="button" @click.prevent="openTalkPhonePbxProfiles()"
+                    class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+                    TalkPhone PBX types
+                </button>
                 <button type="button" @click.prevent="handleSettingsButtonClick()"
                     class="rounded-md bg-indigo-600 px-2.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
                     CloudPLAY Admin API
@@ -50,7 +54,7 @@
                     </TableField>
                     <TableField class="px-2 py-2 text-sm text-gray-500">
                         <span v-if="row.mobile_app_provider === 'talkphone'">
-                            {{ row.talkphone?.transport || 'WSS' }} · {{ row.talkphone?.codecs || 'Default codecs' }} · {{ row.talkphone?.voicemail_number || '*97' }}
+                            {{ row.talkphone?.transport || 'WSS' }} · {{ row.talkphone?.codecs || 'Default codecs' }}<template v-if="row.talkphone?.voicemail_number"> · {{ row.talkphone.voicemail_number }}</template>
                         </span>
                         <span v-else-if="row.mobile_app_provider === 'ringotel'">
                             <Badge v-if="row.ringotel_status == 'true'" text="Activated" backgroundColor="bg-green-50"
@@ -125,81 +129,127 @@
         customClass="sm:max-w-3xl" @close="handleModalClose">
         <template #modal-body>
             <form class="space-y-4" @submit.prevent="saveTalkPhoneTenantSettings">
-                <p class="text-sm text-gray-600">These defaults apply to every TalkPhone on this tenant. An extension can override them on its Mobile App tab. Leave a field blank to use the TalkPhone default.</p>
+                <p class="text-sm text-gray-600">Each PBX type keeps its own values for this tenant. Switching the type shows that type. Tick the box at the end of a setting to copy it onto this tenant's TalkPhone extensions that use this PBX type. The PBX type box also switches those extensions to this type.</p>
+                <div>
+                    <span class="text-sm">PBX type</span>
+                    <div class="mt-1 flex items-center gap-2">
+                        <select v-model="talkphoneForm.pbx_type" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                            <option v-for="(profile, id) in talkphoneProfiles" :key="id" :value="id">{{ profile.label }}</option>
+                        </select>
+                        <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.pbx_type" class="shrink-0" />
+                    </div>
+                </div>
                 <section>
                     <h4 class="text-sm font-semibold text-gray-900">Connection</h4>
                     <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <label class="block text-sm">Transport
-                            <select v-model="talkphoneForm.transport" class="mt-1 block w-full rounded-md border-gray-300">
-                                <option value="">Default (WSS)</option>
-                                <option>WSS</option>
-                                <option>WS</option>
-                                <option>TLS</option>
-                                <option>TCP</option>
-                            </select>
-                        </label>
-                        <label class="block text-sm">Port
-                            <input v-model="talkphoneForm.port" class="mt-1 block w-full rounded-md border-gray-300" />
-                        </label>
-                        <label class="block text-sm">WebSocket path
-                            <input v-model="talkphoneForm.ws_path" class="mt-1 block w-full rounded-md border-gray-300" />
-                        </label>
-                        <label class="block text-sm">Media
-                            <select v-model="talkphoneForm.media_transport" class="mt-1 block w-full rounded-md border-gray-300">
-                                <option value="">Default (SRTP)</option>
-                                <option>SRTP</option>
-                                <option>RTP</option>
-                            </select>
-                        </label>
-                        <label class="block text-sm">Register expiry
-                            <input v-model="talkphoneForm.register_expires" class="mt-1 block w-full rounded-md border-gray-300" placeholder="600" />
-                        </label>
-                        <label class="flex items-center gap-2 self-end pb-2 text-sm">
-                            <input type="checkbox" v-model="talkphoneForm.allow_bad_certificate" />
-                            Allow self-signed certificate
-                        </label>
+                        <div class="sm:col-span-2">
+                            <span class="text-sm">Server address</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="talkphoneForm.server" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneDomainName || 'Tenant address'" />
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.server" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Transport</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="talkphoneForm.transport" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option>WSS</option>
+                                    <option>WS</option>
+                                    <option>TLS</option>
+                                    <option>TCP</option>
+                                    <option>UDP</option>
+                                </select>
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.transport" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Port</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="talkphoneForm.port" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.port" />
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.port" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">WebSocket path</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="talkphoneForm.ws_path" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.ws_path" />
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.ws_path" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Media</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="talkphoneForm.media_transport" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option>SRTP</option>
+                                    <option>RTP</option>
+                                </select>
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.media_transport" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Register expiry</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="talkphoneForm.register_expires" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.register_expires" />
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.register_expires" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 self-end pb-2">
+                            <label class="flex flex-1 items-center gap-2 text-sm">
+                                <input type="checkbox" v-model="talkphoneForm.allow_bad_certificate" />
+                                Allow self-signed certificate
+                            </label>
+                            <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.allow_bad_certificate" class="shrink-0" />
+                        </div>
                     </div>
                 </section>
                 <section class="border-t border-gray-200 pt-4">
                     <h4 class="text-sm font-semibold text-gray-900">Calls</h4>
                     <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <fieldset>
-                            <legend class="text-sm">Codecs</legend>
-                            <div class="mt-2 space-y-1">
+                            <span class="text-sm">Codecs</span>
+                            <div class="mt-2 flex items-start gap-2">
+                            <div class="min-w-0 flex-1 space-y-1">
                                 <div v-for="(codec, index) in talkphoneCodecRows.codecs" :key="codec.value"
-                                    draggable="true"
-                                    class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
-                                    @dragstart="startTalkphoneCodecDrag('codecs', index, $event)"
+                                    class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
                                     @dragover.prevent
                                     @drop="dropTalkphoneCodec(talkphoneForm, 'codecs', index)">
-                                    <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                    </svg>
-                                    <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
-                                        @mousedown.stop
-                                        @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'codecs', codec.value)" />
-                                    {{ codec.label }}
+                                    <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                        @dragstart="startTalkphoneCodecDrag('codecs', index, $event)">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                        </svg>
+                                    </span>
+                                    <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'codecs', codec.value)">
+                                        <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                        {{ codec.label }}
+                                    </label>
                                 </div>
+                            </div>
+                            <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.codecs" class="mt-1 shrink-0" />
                             </div>
                             <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs.</p>
                         </fieldset>
                         <fieldset>
-                            <legend class="text-sm">Video codecs</legend>
-                            <div class="mt-2 space-y-1">
+                            <span class="text-sm">Video codecs</span>
+                            <div class="mt-2 flex items-start gap-2">
+                            <div class="min-w-0 flex-1 space-y-1">
                                 <div v-for="(codec, index) in talkphoneCodecRows.video_codecs" :key="codec.value"
-                                    draggable="true"
-                                    class="flex cursor-move items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
-                                    @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)"
+                                    class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
                                     @dragover.prevent
                                     @drop="dropTalkphoneCodec(talkphoneForm, 'video_codecs', index)">
-                                    <svg class="h-4 w-4 shrink-0 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                                    </svg>
-                                    <input type="checkbox" :checked="codec.enabled" class="cursor-pointer"
-                                        @mousedown.stop
-                                        @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'video_codecs', codec.value)" />
-                                    {{ codec.label }}
+                                    <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                        @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                        </svg>
+                                    </span>
+                                    <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(talkphoneForm, 'video_codecs', codec.value)">
+                                        <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                        {{ codec.label }}
+                                    </label>
                                 </div>
+                            </div>
+                            <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.video_codecs" class="mt-1 shrink-0" />
                             </div>
                             <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs. Clear every box for no video.</p>
                         </fieldset>
@@ -208,29 +258,213 @@
                 <section class="border-t border-gray-200 pt-4">
                     <h4 class="text-sm font-semibold text-gray-900">Features</h4>
                     <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <label class="block text-sm">Voicemail number
-                            <input v-model="talkphoneForm.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*97" />
-                        </label>
-                        <label class="block text-sm">Do Not Disturb
-                            <select v-model="talkphoneForm.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300">
-                                <option value="">Default (On this phone)</option>
-                                <option value="local">On this phone</option>
-                                <option value="server">On the server</option>
-                            </select>
-                        </label>
+                        <div>
+                            <span class="text-sm">Voicemail number</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="talkphoneForm.voicemail_number" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.voicemail_number" />
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.voicemail_number" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Do Not Disturb</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="talkphoneForm.dnd_mode" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option value="local">On this phone</option>
+                                    <option value="server">On the server</option>
+                                </select>
+                                <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.dnd_mode" class="shrink-0" />
+                            </div>
+                        </div>
                         <div v-if="talkphoneServerDnd" class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
-                            <label class="block text-sm">DND on code
-                                <input v-model="talkphoneForm.dnd_on" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*78" />
-                            </label>
-                            <label class="block text-sm">DND off code
-                                <input v-model="talkphoneForm.dnd_off" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*79" />
-                            </label>
+                            <div>
+                                <span class="text-sm">DND on code</span>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <input v-model="talkphoneForm.dnd_on" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.dnd_on" />
+                                    <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.dnd_on" class="shrink-0" />
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-sm">DND off code</span>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <input v-model="talkphoneForm.dnd_off" class="block min-w-0 flex-1 rounded-md border-gray-300" :placeholder="talkphoneActiveProfile.dnd_off" />
+                                    <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.dnd_off" class="shrink-0" />
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
                 <div class="flex justify-end gap-3">
                     <button type="button" class="text-sm font-semibold text-gray-700" @click="handleModalClose">Cancel</button>
                     <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white" :disabled="talkphoneSaving">Save</button>
+                </div>
+            </form>
+        </template>
+    </AddEditItemModal>
+
+    <AddEditItemModal :show="showPbxProfilesModal" header="TalkPhone PBX types" :loading="loadingModal"
+        customClass="sm:max-w-3xl" @close="handleModalClose">
+        <template #modal-body>
+            <form class="space-y-4" @submit.prevent="saveTalkPhonePbxProfile">
+                <p class="text-sm text-gray-600">These values are copied into an extension when that PBX type is selected. Tick the box at the end of a setting to copy it onto every tenant, then onto the TalkPhone extensions that use this PBX type. The PBX type box also switches those tenants and extensions to this type.</p>
+                <div>
+                    <span class="text-sm">PBX type</span>
+                    <div class="mt-1 flex items-center gap-2">
+                        <select v-model="pbxProfileForm.pbx_type" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                            <option v-for="(profile, id) in talkphoneProfiles" :key="id" :value="id">{{ profile.label }}</option>
+                        </select>
+                        <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.pbx_type" class="shrink-0" />
+                    </div>
+                </div>
+                <section>
+                    <h4 class="text-sm font-semibold text-gray-900">Connection</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <span class="text-sm">Transport</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="pbxProfileForm.transport" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option>WSS</option>
+                                    <option>WS</option>
+                                    <option>TLS</option>
+                                    <option>TCP</option>
+                                    <option>UDP</option>
+                                </select>
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.transport" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Port</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.port" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.port" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">WebSocket path</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.ws_path" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.ws_path" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Media</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="pbxProfileForm.media_transport" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option>SRTP</option>
+                                    <option>RTP</option>
+                                </select>
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.media_transport" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Register expiry</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.register_expires" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.register_expires" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 self-end pb-2">
+                            <label class="flex flex-1 items-center gap-2 text-sm">
+                                <input type="checkbox" v-model="pbxProfileForm.allow_bad_certificate" />
+                                Allow self-signed certificate
+                            </label>
+                            <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.allow_bad_certificate" class="shrink-0" />
+                        </div>
+                    </div>
+                </section>
+                <section class="border-t border-gray-200 pt-4">
+                    <h4 class="text-sm font-semibold text-gray-900">Calls</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <fieldset>
+                            <span class="text-sm">Codecs</span>
+                            <div class="mt-2 flex items-start gap-2">
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div v-for="(codec, index) in talkphoneCodecRows.codecs" :key="'profile-audio-' + codec.value"
+                                        class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
+                                        @dragover.prevent
+                                        @drop="dropTalkphoneCodec(pbxProfileForm, 'codecs', index)">
+                                        <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                            @dragstart="startTalkphoneCodecDrag('codecs', index, $event)">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                            </svg>
+                                        </span>
+                                        <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(pbxProfileForm, 'codecs', codec.value)">
+                                            <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                            {{ codec.label }}
+                                        </label>
+                                    </div>
+                                </div>
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.codecs" class="mt-1 shrink-0" />
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs.</p>
+                        </fieldset>
+                        <fieldset>
+                            <span class="text-sm">Video codecs</span>
+                            <div class="mt-2 flex items-start gap-2">
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div v-for="(codec, index) in talkphoneCodecRows.video_codecs" :key="'profile-video-' + codec.value"
+                                        class="flex items-center gap-2 rounded-md border border-gray-200 bg-white px-2 py-1.5 text-sm"
+                                        @dragover.prevent
+                                        @drop="dropTalkphoneCodec(pbxProfileForm, 'video_codecs', index)">
+                                        <span draggable="true" class="inline-flex shrink-0 cursor-move text-gray-400"
+                                            @dragstart="startTalkphoneCodecDrag('video_codecs', index, $event)">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                                            </svg>
+                                        </span>
+                                        <label class="flex flex-1 cursor-pointer items-center gap-2" @click.prevent="toggleTalkphoneCodec(pbxProfileForm, 'video_codecs', codec.value)">
+                                            <input type="checkbox" :checked="codec.enabled" class="pointer-events-none" />
+                                            {{ codec.label }}
+                                        </label>
+                                    </div>
+                                </div>
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.video_codecs" class="mt-1 shrink-0" />
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500">Drag to reorder the priority of the codecs. Clear every box for no video.</p>
+                        </fieldset>
+                    </div>
+                </section>
+                <section class="border-t border-gray-200 pt-4">
+                    <h4 class="text-sm font-semibold text-gray-900">Features</h4>
+                    <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <span class="text-sm">Voicemail number</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.voicemail_number" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.voicemail_number" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Do Not Disturb</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <select v-model="pbxProfileForm.dnd_mode" class="block min-w-0 flex-1 rounded-md border-gray-300">
+                                    <option value="local">On this phone</option>
+                                    <option value="server">On the server</option>
+                                </select>
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.dnd_mode" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div v-if="pbxProfileServerDnd" class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
+                            <div>
+                                <span class="text-sm">DND on code</span>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <input v-model="pbxProfileForm.dnd_on" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                    <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.dnd_on" class="shrink-0" />
+                                </div>
+                            </div>
+                            <div>
+                                <span class="text-sm">DND off code</span>
+                                <div class="mt-1 flex items-center gap-2">
+                                    <input v-model="pbxProfileForm.dnd_off" class="block min-w-0 flex-1 rounded-md border-gray-300" />
+                                    <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.dnd_off" class="shrink-0" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <div class="flex justify-end gap-3">
+                    <button type="button" class="text-sm font-semibold text-gray-700" @click="handleModalClose">Cancel</button>
+                    <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white" :disabled="pbxProfileSaving">Save</button>
                 </div>
             </form>
         </template>
@@ -259,7 +493,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import MainLayout from '../Layouts/MainLayout.vue';
@@ -292,9 +526,14 @@ const showPairModal = ref(false);
 const showEditCustomerModal = ref(false);
 const showSettingsModal = ref(false);
 const showTalkPhoneModal = ref(false);
+const showPbxProfilesModal = ref(false);
+const pbxProfileSaving = ref(false);
+const pbxProfileApplying = ref(false);
 const talkphoneSaving = ref(false);
 const talkphoneDomainUuid = ref(null);
+const talkphoneDomainName = ref('');
 const emptyTalkPhoneForm = () => ({
+    pbx_type: 'cloudplay_talk',
     transport: '',
     port: '',
     ws_path: '',
@@ -308,24 +547,130 @@ const emptyTalkPhoneForm = () => ({
     allow_bad_certificate: false,
     register_expires: '',
 });
+const emptyTalkphonePush = () => ({
+    pbx_type: false,
+    server: false,
+    transport: false,
+    port: false,
+    ws_path: false,
+    media_transport: false,
+    register_expires: false,
+    allow_bad_certificate: false,
+    codecs: false,
+    video_codecs: false,
+    voicemail_number: false,
+    dnd_mode: false,
+    dnd_on: false,
+    dnd_off: false,
+});
 const talkphoneForm = ref(emptyTalkPhoneForm());
-const talkphoneServerDnd = computed(() => talkphoneForm.value.dnd_mode === 'server');
-const talkphoneAudioCodecs = [
-    { value: 'opus', label: 'Opus' },
-    { value: 'G722', label: 'G.722' },
-    { value: 'PCMU', label: 'PCMU' },
-    { value: 'PCMA', label: 'PCMA' },
-];
-const talkphoneVideoCodecs = [
-    { value: 'VP8', label: 'VP8' },
-    { value: 'VP9', label: 'VP9' },
-    { value: 'H264', label: 'H.264' },
-    { value: 'AV1', label: 'AV1' },
-];
-const talkphoneCodecCatalog = (field) => field === 'video_codecs' ? talkphoneVideoCodecs : talkphoneAudioCodecs;
-const talkphoneCodecFallback = (field) => field === 'video_codecs' ? 'VP8,H264' : 'opus,G722,PCMU,PCMA';
-const talkphoneParseCodecs = (value, field) => {
-    const allowed = new Map(talkphoneCodecCatalog(field).map((codec) => [codec.value.toLowerCase(), codec.value]));
+const tenantProfileDrafts = ref({});
+const talkphonePush = ref(emptyTalkphonePush());
+const tenantPushDrafts = ref({});
+const pbxProfileForm = ref(emptyTalkPhoneForm());
+const pbxPush = ref(emptyTalkphonePush());
+const cloudplayTalkProfile = {
+    label: 'CloudPLAY Talk',
+    transport: 'WSS',
+    port: '7443',
+    ws_path: '',
+    media_transport: 'SRTP',
+    voicemail_number: '*97',
+    dnd_mode: 'local',
+    dnd_on: '*78',
+    dnd_off: '*79',
+    codecs: 'opus,G722,PCMU,PCMA',
+    video_codecs: 'VP8,H264',
+    codec_choices: 'opus,G722,PCMU,PCMA',
+    video_codec_choices: 'VP8,VP9,H264,AV1',
+    allow_bad_certificate: 'false',
+    register_expires: '600',
+};
+const talkphoneProfiles = ref({
+    cloudplay_talk: cloudplayTalkProfile,
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server' },
+});
+const talkphoneActiveProfile = computed(() => talkphoneProfiles.value[talkphoneForm.value.pbx_type] || talkphoneProfiles.value.cloudplay_talk);
+const talkphoneApplying = ref(false);
+const talkphoneCanonicalSelect = (key, value) => {
+    const current = String(value ?? '').trim();
+    if (key === 'dnd_mode') return current.toLowerCase() === 'server' ? 'server' : 'local';
+    return current.toUpperCase();
+};
+const applyPbxProfile = (type) => {
+    const profile = talkphoneProfiles.value[type] || talkphoneProfiles.value.cloudplay_talk;
+    pbxProfileApplying.value = true;
+    pbxProfileForm.value = {
+        pbx_type: type,
+        transport: talkphoneCanonicalSelect('transport', profile.transport),
+        port: profile.port || '',
+        ws_path: profile.ws_path || '',
+        media_transport: talkphoneCanonicalSelect('media_transport', profile.media_transport),
+        voicemail_number: profile.voicemail_number || '',
+        dnd_mode: talkphoneCanonicalSelect('dnd_mode', profile.dnd_mode),
+        dnd_on: profile.dnd_on || '',
+        dnd_off: profile.dnd_off || '',
+        codecs: profile.codecs || '',
+        video_codecs: profile.video_codecs || '',
+        allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(profile.allow_bad_certificate).toLowerCase()),
+        register_expires: profile.register_expires || '',
+    };
+    syncTalkphoneCodecRows(pbxProfileForm.value);
+    pbxPush.value = emptyTalkphonePush();
+    nextTick(() => {
+        pbxProfileApplying.value = false;
+    });
+};
+watch(() => pbxProfileForm.value.pbx_type, (next, previous) => {
+    if (pbxProfileApplying.value || !next || next === previous) return;
+    applyPbxProfile(next);
+});
+const pbxProfileServerDnd = computed(() => String(pbxProfileForm.value.dnd_mode || '').trim() === 'server');
+const talkphoneServerDnd = computed(() => {
+    const mode = String(talkphoneForm.value.dnd_mode || '').trim();
+    if (mode === 'server') return true;
+    if (mode === 'local') return false;
+    return talkphoneActiveProfile.value.dnd_mode === 'server';
+});
+const talkphoneCodecLabels = {
+    opus: 'Opus',
+    g722: 'G.722',
+    pcmu: 'PCMU',
+    pcma: 'PCMA',
+    vp8: 'VP8',
+    vp9: 'VP9',
+    h264: 'H.264',
+    av1: 'AV1',
+};
+const talkphoneCodecValue = {
+    opus: 'opus',
+    g722: 'G722',
+    pcmu: 'PCMU',
+    pcma: 'PCMA',
+    vp8: 'VP8',
+    vp9: 'VP9',
+    h264: 'H264',
+    av1: 'AV1',
+};
+const talkphoneCodecCatalog = (field, profile = talkphoneActiveProfile.value) => {
+    const choices = field === 'video_codecs'
+        ? (profile?.video_codec_choices || 'VP8,VP9,H264,AV1')
+        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA');
+    const rows = [];
+    String(choices).split(',').forEach((part) => {
+        const value = talkphoneCodecValue[part.trim().toLowerCase()];
+        if (!value || rows.some((row) => row.value === value)) return;
+        rows.push({ value, label: talkphoneCodecLabels[value.toLowerCase()] || value });
+    });
+    return rows;
+};
+const talkphoneCodecFallback = (field, profile = talkphoneActiveProfile.value) => field === 'video_codecs'
+    ? profile?.video_codecs
+    : profile?.codecs;
+const talkphoneParseCodecs = (value, field, profile = talkphoneActiveProfile.value) => {
+    const allowed = new Map(talkphoneCodecCatalog(field, profile).map((codec) => [codec.value.toLowerCase(), codec.value]));
     const picked = [];
     String(value || '').split(',').forEach((part) => {
         const canonical = allowed.get(part.trim().toLowerCase());
@@ -333,18 +678,18 @@ const talkphoneParseCodecs = (value, field) => {
     });
     return picked;
 };
-const talkphoneDisplayedCodecs = (value, field) => {
+const talkphoneDisplayedCodecs = (value, field, profile = talkphoneActiveProfile.value) => {
     if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return [];
-    const picked = talkphoneParseCodecs(value, field);
-    if (picked.length || String(value || '').trim() !== '') return picked.length ? picked : talkphoneParseCodecs(talkphoneCodecFallback(field), field);
-    return talkphoneParseCodecs(talkphoneCodecFallback(field), field);
+    const picked = talkphoneParseCodecs(value, field, profile);
+    if (picked.length || String(value || '').trim() !== '') return picked.length ? picked : talkphoneParseCodecs(talkphoneCodecFallback(field, profile), field, profile);
+    return talkphoneParseCodecs(talkphoneCodecFallback(field, profile), field, profile);
 };
 const talkphoneCodecRows = ref({ codecs: [], video_codecs: [] });
 const talkphoneCodecDrag = ref({ field: null, index: null });
-const buildTalkphoneCodecRows = (value, field) => {
-    const catalog = talkphoneCodecCatalog(field);
+const buildTalkphoneCodecRows = (value, field, profile = talkphoneActiveProfile.value) => {
+    const catalog = talkphoneCodecCatalog(field, profile);
     const labels = new Map(catalog.map((codec) => [codec.value.toLowerCase(), codec.label]));
-    const selected = talkphoneDisplayedCodecs(value, field);
+    const selected = talkphoneDisplayedCodecs(value, field, profile);
     const selectedKeys = new Set(selected.map((codec) => codec.toLowerCase()));
     const rows = selected.map((codec) => ({
         value: labels.has(codec.toLowerCase()) ? catalog.find((item) => item.value.toLowerCase() === codec.toLowerCase()).value : codec,
@@ -359,9 +704,10 @@ const buildTalkphoneCodecRows = (value, field) => {
     return rows;
 };
 const syncTalkphoneCodecRows = (form) => {
+    const profile = talkphoneProfiles.value[form?.pbx_type] || talkphoneActiveProfile.value;
     talkphoneCodecRows.value = {
-        codecs: buildTalkphoneCodecRows(form.codecs, 'codecs'),
-        video_codecs: buildTalkphoneCodecRows(form.video_codecs, 'video_codecs'),
+        codecs: buildTalkphoneCodecRows(form.codecs, 'codecs', profile),
+        video_codecs: buildTalkphoneCodecRows(form.video_codecs, 'video_codecs', profile),
     };
 };
 const writeTalkphoneCodecField = (form, field) => {
@@ -397,12 +743,44 @@ const dropTalkphoneCodec = (form, field, index) => {
     writeTalkphoneCodecField(form, field);
 };
 syncTalkphoneCodecRows(talkphoneForm.value);
-const talkphoneCodecForSave = (value, field) => {
-    if (field === 'video_codecs' && String(value || '').trim().toLowerCase() === 'none') return 'none';
-    if (String(value || '').trim() === '') return '';
-    const normalized = talkphoneParseCodecs(value, field).join(',');
-    return normalized === talkphoneCodecFallback(field) ? '' : normalized;
+const tenantFormFromProfile = (type, profile) => ({
+    pbx_type: type,
+    server: profile.server || '',
+    transport: talkphoneCanonicalSelect('transport', profile.transport),
+    port: profile.port || '',
+    ws_path: profile.ws_path || '',
+    media_transport: talkphoneCanonicalSelect('media_transport', profile.media_transport),
+    voicemail_number: profile.voicemail_number || '',
+    dnd_mode: talkphoneCanonicalSelect('dnd_mode', profile.dnd_mode),
+    dnd_on: profile.dnd_on || '',
+    dnd_off: profile.dnd_off || '',
+    codecs: profile.codecs || '',
+    video_codecs: profile.video_codecs || '',
+    allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(profile.allow_bad_certificate).toLowerCase()),
+    register_expires: profile.register_expires || '',
+});
+const showTenantPbxType = (type) => {
+    const profile = tenantProfileDrafts.value[type] || talkphoneProfiles.value[type] || talkphoneProfiles.value.cloudplay_talk;
+    talkphoneApplying.value = true;
+    talkphoneForm.value = tenantFormFromProfile(type, profile);
+    syncTalkphoneCodecRows(talkphoneForm.value);
+    nextTick(() => {
+        talkphoneApplying.value = false;
+    });
 };
+watch(() => talkphoneForm.value.pbx_type, (next, previous) => {
+    if (talkphoneApplying.value || !next || next === previous) return;
+    tenantProfileDrafts.value = {
+        ...tenantProfileDrafts.value,
+        [previous]: { ...talkphoneForm.value, pbx_type: previous },
+    };
+    tenantPushDrafts.value = {
+        ...tenantPushDrafts.value,
+        [previous]: { ...talkphonePush.value },
+    };
+    showTenantPbxType(next);
+    talkphonePush.value = { ...emptyTalkphonePush(), ...(tenantPushDrafts.value[next] || {}) };
+});
 const showConfirmationModal = ref(false);
 const showSetupConfirmationModal = ref(false);
 const activateFormSubmiting = ref(false);
@@ -669,27 +1047,27 @@ const updateTenantProvider = (row, provider) => {
 
 const openTalkPhoneSettings = (row) => {
     talkphoneDomainUuid.value = row.domain_uuid;
+    talkphoneDomainName.value = row.domain_name || '';
     formErrors.value = null;
+    tenantPushDrafts.value = {};
+    talkphonePush.value = emptyTalkphonePush();
     showTalkPhoneModal.value = true;
     loadingModal.value = true;
     axios.post(props.routes.get_talkphone_settings, { domain_uuid: row.domain_uuid })
         .then((response) => {
             const saved = response.data.settings || {};
-            talkphoneForm.value = {
-                transport: saved.transport || '',
-                port: saved.port || '',
-                ws_path: saved.ws_path || '',
-                media_transport: saved.media_transport || '',
-                voicemail_number: saved.voicemail_number || '',
-                dnd_mode: saved.dnd_mode || '',
-                dnd_on: saved.dnd_on || '',
-                dnd_off: saved.dnd_off || '',
-                codecs: saved.codecs || '',
-                video_codecs: saved.video_codecs || '',
-                allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(saved.allow_bad_certificate).toLowerCase()),
-                register_expires: saved.register_expires || '',
-            };
-            syncTalkphoneCodecRows(talkphoneForm.value);
+            if (response.data.profiles) {
+                talkphoneProfiles.value = response.data.profiles;
+            }
+            const drafts = {};
+            Object.entries(talkphoneProfiles.value).forEach(([type, profile]) => {
+                drafts[type] = tenantFormFromProfile(type, profile);
+            });
+            tenantProfileDrafts.value = drafts;
+            tenantPushDrafts.value = {};
+            talkphonePush.value = emptyTalkphonePush();
+            const pbxType = drafts[saved.pbx_type] ? saved.pbx_type : 'cloudplay_talk';
+            showTenantPbxType(pbxType);
         })
         .catch(handleFormErrorResponse)
         .finally(() => {
@@ -699,13 +1077,27 @@ const openTalkPhoneSettings = (row) => {
 
 const saveTalkPhoneTenantSettings = () => {
     talkphoneSaving.value = true;
-    const settings = { ...talkphoneForm.value };
-    settings.allow_bad_certificate = settings.allow_bad_certificate ? 'true' : '';
-    settings.codecs = talkphoneCodecForSave(talkphoneForm.value.codecs, 'codecs');
-    settings.video_codecs = talkphoneCodecForSave(talkphoneForm.value.video_codecs, 'video_codecs');
+    const type = talkphoneForm.value.pbx_type || 'cloudplay_talk';
+    tenantProfileDrafts.value = {
+        ...tenantProfileDrafts.value,
+        [type]: { ...talkphoneForm.value, pbx_type: type },
+    };
+    tenantPushDrafts.value = {
+        ...tenantPushDrafts.value,
+        [type]: { ...talkphonePush.value },
+    };
+    const profiles = {};
+    Object.entries(tenantProfileDrafts.value).forEach(([profileType, draft]) => {
+        const settings = { ...draft };
+        delete settings.pbx_type;
+        settings.allow_bad_certificate = settings.allow_bad_certificate ? 'true' : 'false';
+        settings.push = { ...(tenantPushDrafts.value[profileType] || emptyTalkphonePush()) };
+        profiles[profileType] = settings;
+    });
     axios.post(props.routes.update_talkphone_settings, {
         domain_uuid: talkphoneDomainUuid.value,
-        settings,
+        pbx_type: type,
+        profiles,
     })
         .then((response) => {
             showNotification('success', response.data.messages);
@@ -718,12 +1110,55 @@ const saveTalkPhoneTenantSettings = () => {
         });
 };
 
+const openTalkPhonePbxProfiles = () => {
+    pbxPush.value = emptyTalkphonePush();
+    showPbxProfilesModal.value = true;
+    loadingModal.value = true;
+    formErrors.value = null;
+    axios.post(props.routes.get_talkphone_profiles)
+        .then((response) => {
+            talkphoneProfiles.value = response.data.profiles || talkphoneProfiles.value;
+            const current = pbxProfileForm.value.pbx_type || 'cloudplay_talk';
+            applyPbxProfile(talkphoneProfiles.value[current] ? current : 'cloudplay_talk');
+        })
+        .catch(handleFormErrorResponse)
+        .finally(() => {
+            loadingModal.value = false;
+        });
+};
+
+const saveTalkPhonePbxProfile = () => {
+    pbxProfileSaving.value = true;
+    const settings = { ...pbxProfileForm.value };
+    const type = settings.pbx_type;
+    delete settings.pbx_type;
+    settings.allow_bad_certificate = settings.allow_bad_certificate ? 'true' : 'false';
+    settings.push = { ...pbxPush.value };
+    axios.post(props.routes.update_talkphone_profile, {
+        pbx_type: type,
+        settings,
+    })
+        .then((response) => {
+            talkphoneProfiles.value = response.data.profiles || talkphoneProfiles.value;
+            applyPbxProfile(type);
+            showNotification('success', response.data.messages);
+        })
+        .catch(handleFormErrorResponse)
+        .finally(() => {
+            pbxProfileSaving.value = false;
+        });
+};
+
 const handleModalClose = () => {
     showActivateModal.value = false;
     showPairModal.value = false;
     showEditCustomerModal.value = false;
     showSettingsModal.value = false;
     showTalkPhoneModal.value = false;
+    showPbxProfilesModal.value = false;
+    tenantPushDrafts.value = {};
+    talkphonePush.value = emptyTalkphonePush();
+    pbxPush.value = emptyTalkphonePush();
     formErrors.value = null;
 };
 
