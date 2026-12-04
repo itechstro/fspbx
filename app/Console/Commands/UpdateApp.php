@@ -409,7 +409,7 @@ class UpdateApp extends Command
             '2.2.2' => Update298::class,
             '2.2.5' => Update299::class,
             '2.3.0' => Update300::class,
-            '2.3.1' => Update301::class,
+            '2.3.0.1' => Update301::class,
             // Add more versions as needed
         ];
 
