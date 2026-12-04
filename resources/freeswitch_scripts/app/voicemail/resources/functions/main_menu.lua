@@ -32,10 +32,9 @@
 				if (session ~= nil) then
 					session:flushDigits();
 				end
-			--answer the session
+			--answer the session (pause already happened before the first prompt)
 				if (session ~= nil) then
 					session:answer();
-					session:execute("sleep", "1000");
 				end
 
 			--new voicemail count
