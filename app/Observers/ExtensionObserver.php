@@ -5,6 +5,7 @@ namespace App\Observers;
 use App\Events\ExtensionDeleted;
 use App\Events\ExtensionUpdated;
 use App\Jobs\FireFollowMePresenceJob;
+use App\Jobs\FireDndPresenceJob;
 use App\Jobs\SendSystemStatusNotificationToSlackJob;
 use App\Models\DeviceLines;
 use App\Models\Extensions;
@@ -122,6 +123,11 @@ class ExtensionObserver
         // Fire a job if follow_me_enabled changed
         if ($extension->wasChanged('follow_me_enabled')) {
             FireFollowMePresenceJob::dispatch($extension->extension_uuid);
+        }
+
+        // Publish dnd+ BLF so softphones sync when DND is set in the web UI.
+        if ($extension->wasChanged('do_not_disturb')) {
+            FireDndPresenceJob::dispatch($extension->extension_uuid);
         }
     }
 
