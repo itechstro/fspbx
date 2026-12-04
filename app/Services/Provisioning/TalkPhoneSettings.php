@@ -18,6 +18,9 @@ class TalkPhoneSettings
         'ws_path',
         'media_transport',
         'voicemail_number',
+        'dnd_mode',
+        'dnd_on',
+        'dnd_off',
         'codecs',
         'allow_bad_certificate',
         'register_expires',
@@ -44,6 +47,9 @@ class TalkPhoneSettings
      *     wsPath: string,
      *     mediaTransport: string,
      *     voicemailNumber: string,
+     *     dndMode: string,
+     *     dndOn: string,
+     *     dndOff: string,
      *     codecs: list<string>,
      *     allowBadCertificate: bool,
      *     registerExpires: int
@@ -56,6 +62,9 @@ class TalkPhoneSettings
         $wsPath = self::wsPath(self::pick($device, 'ws_path', $domain));
         $media = self::mediaTransport(self::pick($device, 'media_transport', $domain));
         $voicemail = self::pick($device, 'voicemail_number', $domain);
+        $dndMode = self::dndMode(self::pick($device, 'dnd_mode', $domain));
+        $dndOn = self::featureCode(self::pick($device, 'dnd_on', $domain), '*78');
+        $dndOff = self::featureCode(self::pick($device, 'dnd_off', $domain), '*79');
         $codecs = self::codecs(self::pick($device, 'codecs', $domain));
         $allowBad = self::pick($device, 'allow_bad_certificate', $domain);
         $expires = self::pick($device, 'register_expires', $domain);
@@ -66,6 +75,9 @@ class TalkPhoneSettings
             'wsPath' => $wsPath,
             'mediaTransport' => $media,
             'voicemailNumber' => $voicemail['set'] ? trim((string) $voicemail['value']) : '*97',
+            'dndMode' => $dndMode,
+            'dndOn' => $dndOn,
+            'dndOff' => $dndOff,
             'codecs' => $codecs,
             'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : false,
             'registerExpires' => self::expires($expires),
@@ -98,6 +110,9 @@ class TalkPhoneSettings
             'mediaTransport' => $settings['mediaTransport'],
             'pbxType' => 'fspbx',
             'voicemailNumber' => $settings['voicemailNumber'],
+            'dndMode' => $settings['dndMode'],
+            'dndOn' => $settings['dndOn'],
+            'dndOff' => $settings['dndOff'],
             'codecs' => $settings['codecs'],
             'allowBadCertificate' => $settings['allowBadCertificate'],
             'registerExpires' => $settings['registerExpires'],
@@ -192,6 +207,23 @@ class TalkPhoneSettings
         }
 
         return str_starts_with($path, '/') ? $path : '/'.$path;
+    }
+
+    private static function dndMode(array $picked): string
+    {
+        $value = strtolower(trim((string) ($picked['value'] ?? '')));
+
+        return $value === 'server' ? 'server' : 'local';
+    }
+
+    private static function featureCode(array $picked, string $fallback): string
+    {
+        if (! $picked['set']) {
+            return $fallback;
+        }
+        $code = trim((string) $picked['value']);
+
+        return $code === '' ? $fallback : $code;
     }
 
     private static function mediaTransport(array $picked): string

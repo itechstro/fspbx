@@ -151,6 +151,19 @@
                 <label class="block text-sm">Voicemail number
                     <input v-model="talkphoneForm.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*97" />
                 </label>
+                <label class="block text-sm">Do Not Disturb
+                    <select v-model="talkphoneForm.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300">
+                        <option value="">Default (On this phone)</option>
+                        <option value="local">On this phone</option>
+                        <option value="server">On the server (*78 on, *79 off)</option>
+                    </select>
+                </label>
+                <label class="block text-sm">DND on code
+                    <input v-model="talkphoneForm.dnd_on" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*78" />
+                </label>
+                <label class="block text-sm">DND off code
+                    <input v-model="talkphoneForm.dnd_off" class="mt-1 block w-full rounded-md border-gray-300" placeholder="*79" />
+                </label>
                 <label class="block text-sm">Codecs
                     <input v-model="talkphoneForm.codecs" class="mt-1 block w-full rounded-md border-gray-300" placeholder="opus,G722,PCMU,PCMA" />
                 </label>
@@ -233,6 +246,9 @@ const emptyTalkPhoneForm = () => ({
     ws_path: '',
     media_transport: '',
     voicemail_number: '',
+    dnd_mode: '',
+    dnd_on: '',
+    dnd_off: '',
     codecs: '',
     allow_bad_certificate: false,
     register_expires: '',
@@ -516,6 +532,9 @@ const openTalkPhoneSettings = (row) => {
                 ws_path: saved.ws_path || '',
                 media_transport: saved.media_transport || '',
                 voicemail_number: saved.voicemail_number || '',
+                dnd_mode: saved.dnd_mode || '',
+                dnd_on: saved.dnd_on || '',
+                dnd_off: saved.dnd_off || '',
                 codecs: saved.codecs || '',
                 allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(saved.allow_bad_certificate).toLowerCase()),
                 register_expires: saved.register_expires || '',

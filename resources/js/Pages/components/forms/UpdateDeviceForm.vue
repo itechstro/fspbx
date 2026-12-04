@@ -1078,6 +1078,9 @@
                                                     <p class="text-sm text-gray-600">
                                                         {{ $t('TalkPhone settings for an extension are on the Mobile App tab. This page shows the QR code for a TalkPhone device.') }}
                                                     </p>
+                                                    <p class="mt-2 text-sm text-gray-600">
+                                                        {{ $t('Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local or server, dnd_on defaults to *78, and dnd_off defaults to *79.') }}
+                                                    </p>
                                                 </StaticElement>
 
                                                 <StaticElement name="talkphone_preview">
@@ -1090,6 +1093,7 @@
                                                         <div><strong>{{ $t('Server') }}:</strong> {{ talkphonePreview.summary?.server }}</div>
                                                         <div><strong>{{ $t('Transport') }}:</strong> {{ talkphonePreview.summary?.transport }} :{{ talkphonePreview.summary?.port }}</div>
                                                         <div><strong>{{ $t('Voicemail') }}:</strong> {{ talkphonePreview.summary?.voicemailNumber || $t('Hidden') }}</div>
+                                                        <div><strong>{{ $t('Do Not Disturb') }}:</strong> {{ talkphonePreview.summary?.dndMode === 'server' ? $t('On the server') : $t('On this phone') }} ({{ talkphonePreview.summary?.dndOn || '*78' }} / {{ talkphonePreview.summary?.dndOff || '*79' }})</div>
                                                         <div><strong>{{ $t('Codecs') }}:</strong> {{ (talkphonePreview.summary?.codecs || []).join(', ') }}</div>
                                                         <div v-if="talkphonePreview.summary?.mac"><strong>{{ $t('MAC Address') }}:</strong> {{ talkphonePreview.summary.mac }}</div>
                                                         <div class="break-all"><strong>{{ $t('Link') }}:</strong> {{ talkphonePreview.url }}</div>

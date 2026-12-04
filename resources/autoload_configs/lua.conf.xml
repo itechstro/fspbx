@@ -32,7 +32,7 @@
     -->
     
     <!-- FusionPBX: Support BLF for DND -->
-    <!--<param name="startup-script" value="blf_subscribe.lua dnd"/>-->
+    <param name="startup-script" value="blf_subscribe.lua dnd"/>
 
     <!-- FusionPBX: Support BLF for Call Forward -->
     <!--<param name="startup-script" value="blf_subscribe.lua forward"/>-->

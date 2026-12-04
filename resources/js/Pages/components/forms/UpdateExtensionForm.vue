@@ -1669,6 +1669,19 @@
                                                         <label class="block">{{ $t('Voicemail number') }}
                                                             <input v-model="talkphoneSettings.voicemail_number" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.voicemail_number || ''" />
                                                         </label>
+                                                        <label class="block">{{ $t('Do Not Disturb') }}
+                                                            <select v-model="talkphoneSettings.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
+                                                                <option value="">{{ talkphoneDefaultLabel(talkphoneDefaults.dnd_mode === 'server' ? 'On the server' : 'On this phone') }}</option>
+                                                                <option value="local">{{ $t('On this phone') }}</option>
+                                                                <option value="server">{{ $t('On the server') }}</option>
+                                                            </select>
+                                                        </label>
+                                                        <label class="block">{{ $t('DND on code') }}
+                                                            <input v-model="talkphoneSettings.dnd_on" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_on || '*78'" />
+                                                        </label>
+                                                        <label class="block">{{ $t('DND off code') }}
+                                                            <input v-model="talkphoneSettings.dnd_off" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.dnd_off || '*79'" />
+                                                        </label>
                                                         <label class="block">{{ $t('Codecs') }}
                                                             <input v-model="talkphoneSettings.codecs" class="mt-1 block w-full rounded-md border-gray-300 text-sm" :placeholder="talkphoneDefaults.codecs || 'opus,G722,PCMU,PCMA'" />
                                                         </label>
@@ -2288,6 +2301,9 @@ const talkphoneSettings = ref({
     ws_path: '',
     media_transport: '',
     voicemail_number: '',
+    dnd_mode: '',
+    dnd_on: '',
+    dnd_off: '',
     codecs: '',
     allow_bad_certificate: false,
     register_expires: '',
@@ -2309,6 +2325,9 @@ const applyTalkPhoneForm = (saved = {}, defaults = {}) => {
         ws_path: talkphoneOwnValue(saved, 'ws_path') ? saved.ws_path : (defaults.ws_path || ''),
         media_transport: talkphoneOwnValue(saved, 'media_transport') ? saved.media_transport : (defaults.media_transport || ''),
         voicemail_number: talkphoneOwnValue(saved, 'voicemail_number') ? saved.voicemail_number : (defaults.voicemail_number || ''),
+        dnd_mode: talkphoneOwnValue(saved, 'dnd_mode') ? saved.dnd_mode : (defaults.dnd_mode || ''),
+        dnd_on: talkphoneOwnValue(saved, 'dnd_on') ? saved.dnd_on : (defaults.dnd_on || ''),
+        dnd_off: talkphoneOwnValue(saved, 'dnd_off') ? saved.dnd_off : (defaults.dnd_off || ''),
         codecs: talkphoneOwnValue(saved, 'codecs') ? saved.codecs : (defaults.codecs || ''),
         allow_bad_certificate: talkphoneOwnValue(saved, 'allow_bad_certificate')
             ? talkphoneTruthy(saved.allow_bad_certificate)

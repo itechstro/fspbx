@@ -16,6 +16,9 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('', $settings['wsPath']);
         $this->assertSame('SRTP', $settings['mediaTransport']);
         $this->assertSame('*97', $settings['voicemailNumber']);
+        $this->assertSame('local', $settings['dndMode']);
+        $this->assertSame('*78', $settings['dndOn']);
+        $this->assertSame('*79', $settings['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $settings['codecs']);
         $this->assertFalse($settings['allowBadCertificate']);
         $this->assertSame(600, $settings['registerExpires']);
@@ -96,6 +99,9 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('secret', $payload['password']);
         $this->assertSame('pbx.example.com', $payload['server']);
         $this->assertSame('fspbx', $payload['pbxType']);
+        $this->assertSame('local', $payload['dndMode']);
+        $this->assertSame('*78', $payload['dndOn']);
+        $this->assertSame('*79', $payload['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $payload['codecs']);
         $this->assertSame('0a65297198ba', $payload['mac']);
     }
@@ -110,6 +116,26 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame(0x02, $octet & 0x03);
         $this->assertNull(TalkPhoneSettings::normalizeMac(''));
         $this->assertSame('00a85a00fa91', TalkPhoneSettings::normalizeMac('00:A8:5A:00:FA:91'));
+    }
+
+    public function test_server_dnd_uses_the_talk_feature_codes(): void
+    {
+        $settings = TalkPhoneSettings::resolve([], [
+            'talkphone_dnd_mode' => 'server',
+            'talkphone_dnd_on' => '*78',
+            'talkphone_dnd_off' => '*79',
+        ]);
+
+        $this->assertSame('server', $settings['dndMode']);
+        $this->assertSame('*78', $settings['dndOn']);
+        $this->assertSame('*79', $settings['dndOff']);
+
+        $device = TalkPhoneSettings::resolve([
+            'dnd_mode' => 'local',
+        ], [
+            'talkphone_dnd_mode' => 'server',
+        ]);
+        $this->assertSame('local', $device['dndMode']);
     }
 
     public function test_disabled_device_settings_are_ignored(): void
