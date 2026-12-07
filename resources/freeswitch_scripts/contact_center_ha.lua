@@ -1,1 +1,1 @@
-/var/www/fspbx/Modules/ContactCenter/Resources/freeswitch/contact_center_ha.lua
+/var/www/talk/Modules/ContactCenter/Resources/freeswitch/contact_center_ha.lua

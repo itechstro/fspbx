@@ -1,1 +1,1 @@
-/var/www/fspbx/Modules/ContactCenter/Resources/freeswitch/contact_center_callback_waiter.lua
+/var/www/talk/Modules/ContactCenter/Resources/freeswitch/contact_center_callback_waiter.lua
