@@ -15,7 +15,9 @@ concurrency:
 jobs:
   build:
     name: Build Docusaurus
-    if: github.ref == 'refs/heads/main'
+    # Publishes the public FS PBX documentation site. GitHub Free organizations
+    # cannot deploy Pages from a private repository, so forks skip these jobs.
+    if: github.repository == 'nemerald-voip/fspbx' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -48,6 +50,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    if: github.repository == 'nemerald-voip/fspbx'
 
     # Grant GITHUB_TOKEN the permissions required to make a Pages deployment
     permissions:
