@@ -38,10 +38,10 @@ if ! command -v sudo &> /dev/null; then
 fi
 
 # Define variables
-INSTALL_DIR="/var/www/fspbx"
+INSTALL_DIR="/var/www/talk"
 PUBLIC_DIR="$INSTALL_DIR/public"
-BACKUP_DIR="/var/www/fspbx_backup_$(date +%Y%m%d_%H%M%S)"
-FSPBX_REPO_URL="${FSPBX_REPO_URL:-https://github.com/itechstro/fspbx.git}"
+BACKUP_DIR="/var/www/talk_backup_$(date +%Y%m%d_%H%M%S)"
+FSPBX_REPO_URL="${FSPBX_REPO_URL:-https://github.com/itechstro/talk.git}"
 FSPBX_UPSTREAM_REPO_URL="${FSPBX_UPSTREAM_REPO_URL:-https://github.com/nemerald-voip/fspbx.git}"
 export PHP_VERSION="8.4"
 export FREESWITCH_VERSION="v1.11"

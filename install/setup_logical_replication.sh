@@ -20,7 +20,7 @@ PUB_NAME_LOCAL="fspbx_publication_a"
 PUB_NAME_REMOTE="fspbx_publication_b"
 SUB_NAME_TO_REMOTE="fspbx_subscription_a_to_b"
 SUB_NAME_TO_LOCAL="fspbx_subscription_b_to_a"
-APP_DIR="/var/www/fspbx"
+APP_DIR="/var/www/talk"
 
 # Robust SSH defaults (keepalives + connection reuse)
 SSH_OPTS=(

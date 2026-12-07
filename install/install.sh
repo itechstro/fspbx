@@ -114,7 +114,7 @@ fi
     fi
 
 print_success "Configuring IPTables firewall rules..."
-bash /var/www/fspbx/install/configure_iptables.sh
+bash /var/www/talk/install/configure_iptables.sh
 if [ $? -eq 0 ]; then
     print_success "IPTables configured successfully."
 else
@@ -123,7 +123,7 @@ else
 fi
 
 print_success "Installing Sngrep..."
-bash /var/www/fspbx/install/install_sngrep.sh
+bash /var/www/talk/install/install_sngrep.sh
 if [ $? -eq 0 ]; then
     print_success "Sngrep installed successfully."
 else
@@ -132,7 +132,7 @@ else
 fi
 
 print_success "Installing PHP..."
-bash /var/www/fspbx/install/install_php.sh
+bash /var/www/talk/install/install_php.sh
 if [ $? -eq 0 ]; then
     print_success "PHP installed successfully."
 else
@@ -141,13 +141,13 @@ else
 fi
 
 print_success "Installing photo processing dependencies..."
-if ! bash /var/www/fspbx/install/install_message_photos.sh; then
+if ! bash /var/www/talk/install/install_message_photos.sh; then
     print_error "Error occurred while installing photo processing dependencies."
     exit 1
 fi
 
 # Include the install_cron_jobs.sh script
-sh /var/www/fspbx/install/install_cron_jobs.sh
+sh /var/www/talk/install/install_cron_jobs.sh
 if [ $? -eq 0 ]; then
     print_success "Cron bob installation script executed successfully."
 else
@@ -156,7 +156,7 @@ else
 fi
 
 # Include the add_web_server_to_sudoers.sh script
-sh /var/www/fspbx/install/add_web_server_to_sudoers.sh
+sh /var/www/talk/install/add_web_server_to_sudoers.sh
 if [ $? -eq 0 ]; then
     print_success "add_web_server_to_sudoers.sh script executed successfully."
 else
@@ -229,16 +229,16 @@ else
 fi
 
 # Change to the FS PBX directory
-cd /var/www/fspbx/
+cd /var/www/talk/
 if [ $? -eq 0 ]; then
-    print_success "Changed to /var/www/fspbx/ directory."
+    print_success "Changed to /var/www/talk/ directory."
 else
-    print_error "Error occurred while changing directory to /var/www/fspbx/."
+    print_error "Error occurred while changing directory to /var/www/talk/."
     exit 1
 fi
 
 print_success "Installing Nginx..."
-bash /var/www/fspbx/install/install_nginx.sh
+bash /var/www/talk/install/install_nginx.sh
 if [ $? -eq 0 ]; then
     print_success "Nginx installed successfully."
 else
@@ -424,7 +424,7 @@ else
 fi
 
 print_success "Installing FreeSWITCH..."
-bash /var/www/fspbx/install/install_freeswitch.sh --fspbx-install
+bash /var/www/talk/install/install_freeswitch.sh --fspbx-install
 if [ $? -eq 0 ]; then
     print_success "FreeSWITCH installation step completed successfully."
 else
@@ -434,7 +434,7 @@ fi
 
 
 print_success "Installing FreeSWITCH Sounds..."
-bash /var/www/fspbx/install/install_freeswitch_sounds.sh
+bash /var/www/talk/install/install_freeswitch_sounds.sh
 if [ $? -eq 0 ]; then
     print_success "FreeSWITCH sounds installed successfully."
 else
@@ -443,7 +443,7 @@ else
 fi
 
 print_success "Installing Fail2Ban and securing Nginx..."
-bash /var/www/fspbx/install/install_fail2ban.sh
+bash /var/www/talk/install/install_fail2ban.sh
 if [ $? -eq 0 ]; then
     print_success "Fail2Ban installed and configured successfully."
 else
@@ -458,7 +458,7 @@ if [ ! -d "/etc/fusionpbx" ]; then
 fi
 
 # Copy the fusionpbx_config.conf file to /etc/fusionpbx
-sudo cp /var/www/fspbx/install/fusionpbx_config.conf /etc/fusionpbx/config.conf
+sudo cp /var/www/talk/install/fusionpbx_config.conf /etc/fusionpbx/config.conf
 if [ $? -eq 0 ]; then
     print_success "Copied fusionpbx_config.conf to /etc/fusionpbx successfully."
 else
@@ -467,7 +467,7 @@ else
 fi
 
 print_success "Installing PostgreSQL..."
-bash /var/www/fspbx/install/install_postgresql.sh
+bash /var/www/talk/install/install_postgresql.sh
 if [ $? -eq 0 ]; then
     print_success "PostgreSQL installed successfully."
 else
@@ -476,7 +476,7 @@ else
 fi
 
 # Update document root in config.conf
-sudo sed -i 's|document.root = /var/www/fusionpbx|document.root = /var/www/fspbx/public|' /etc/fusionpbx/config.conf
+sudo sed -i 's|document.root = /var/www/fusionpbx|document.root = /var/www/talk/public|' /etc/fusionpbx/config.conf
 if [ $? -eq 0 ]; then
     print_success "Updated document root in config.conf successfully."
 else
@@ -490,7 +490,7 @@ DB_USERNAME=$(grep '^database.0.username' /etc/fusionpbx/config.conf | cut -d ' 
 DB_PASSWORD=$(grep '^database.0.password' /etc/fusionpbx/config.conf | cut -d ' ' -f 3)
 
 # Update .env file with database credentials
-sudo sed -i "s|^DB_DATABASE=.*|DB_DATABASE=$DB_NAME|" /var/www/fspbx/.env
+sudo sed -i "s|^DB_DATABASE=.*|DB_DATABASE=$DB_NAME|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated DB_DATABASE in .env file successfully."
 else
@@ -498,7 +498,7 @@ else
     exit 1
 fi
 
-sudo sed -i "s|^DB_USERNAME=.*|DB_USERNAME=$DB_USERNAME|" /var/www/fspbx/.env
+sudo sed -i "s|^DB_USERNAME=.*|DB_USERNAME=$DB_USERNAME|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated DB_USERNAME in .env file successfully."
 else
@@ -506,7 +506,7 @@ else
     exit 1
 fi
 
-sudo sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$DB_PASSWORD|" /var/www/fspbx/.env
+sudo sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$DB_PASSWORD|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated DB_PASSWORD in .env file successfully."
 else
@@ -525,7 +525,7 @@ else
 fi
 
 # Update APP_URL in .env file with external IP
-sudo sed -i "s|^APP_URL=.*|APP_URL=https://$EXTERNAL_IP|" /var/www/fspbx/.env
+sudo sed -i "s|^APP_URL=.*|APP_URL=https://$EXTERNAL_IP|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated APP_URL in .env file successfully."
 else
@@ -534,7 +534,7 @@ else
 fi
 
 # Update SESSION_DOMAIN in .env file with external IP
-sudo sed -i "s|^SESSION_DOMAIN=.*|SESSION_DOMAIN=$EXTERNAL_IP|" /var/www/fspbx/.env
+sudo sed -i "s|^SESSION_DOMAIN=.*|SESSION_DOMAIN=$EXTERNAL_IP|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated SESSION_DOMAIN in .env file successfully."
 else
@@ -543,7 +543,7 @@ else
 fi
 
 # Update SANCTUM_STATEFUL_DOMAINS in .env file with external IP
-sudo sed -i "s|^SANCTUM_STATEFUL_DOMAINS=.*|SANCTUM_STATEFUL_DOMAINS=$EXTERNAL_IP|" /var/www/fspbx/.env
+sudo sed -i "s|^SANCTUM_STATEFUL_DOMAINS=.*|SANCTUM_STATEFUL_DOMAINS=$EXTERNAL_IP|" /var/www/talk/.env
 if [ $? -eq 0 ]; then
     print_success "Updated SANCTUM_STATEFUL_DOMAINS in .env file successfully."
 else
@@ -553,8 +553,8 @@ fi
 
 
 # The downloaded public files may already contain the storage link.
-FSPBX_STORAGE_LINK=/var/www/fspbx/public/storage
-FSPBX_STORAGE_TARGET=/var/www/fspbx/storage/app/public
+FSPBX_STORAGE_LINK=/var/www/talk/public/storage
+FSPBX_STORAGE_TARGET=/var/www/talk/storage/app/public
 if [[ -L "$FSPBX_STORAGE_LINK" ]]; then
     if [[ "$(readlink -m -- "$FSPBX_STORAGE_LINK")" != "$(readlink -m -- "$FSPBX_STORAGE_TARGET")" ]]; then
         print_error "Storage link points to an unexpected location: $FSPBX_STORAGE_LINK"
@@ -586,7 +586,7 @@ else
 fi
 
 # Copy assets to storage/app/public
-sudo cp /var/www/fspbx/install/assets/* /var/www/fspbx/storage/app/public/
+sudo cp /var/www/talk/install/assets/* /var/www/talk/storage/app/public/
 if [ $? -eq 0 ]; then
     print_success "Assets copied to storage/app/public successfully."
 else
@@ -596,16 +596,16 @@ fi
 
 
 # Change ownership of the entire fspbx directory to www-data
-sudo chown -R www-data:www-data /var/www/fspbx
+sudo chown -R www-data:www-data /var/www/talk
 if [ $? -eq 0 ]; then
-    print_success "Ownership of /var/www/fspbx and its contents changed to www-data successfully."
+    print_success "Ownership of /var/www/talk and its contents changed to www-data successfully."
 else
-    print_error "Error occurred while changing ownership of /var/www/fspbx."
+    print_error "Error occurred while changing ownership of /var/www/talk."
     exit 1
 fi
 
 # Set directory permissions to 755
-sudo find /var/www/fspbx -type d -exec chmod 755 {} \;
+sudo find /var/www/talk -type d -exec chmod 755 {} \;
 if [ $? -eq 0 ]; then
     print_success "All directories set to 755 permissions successfully."
 else
@@ -614,7 +614,7 @@ else
 fi
 
 # Set file permissions to 644
-sudo find /var/www/fspbx -type f -exec chmod 644 {} \;
+sudo find /var/www/talk -type f -exec chmod 644 {} \;
 if [ $? -eq 0 ]; then
     print_success "All files set to 644 permissions successfully."
 else
@@ -623,7 +623,7 @@ else
 fi
 
 # Change group ownership to www-data for storage and bootstrap/cache
-sudo chgrp -R www-data /var/www/fspbx/storage /var/www/fspbx/bootstrap/cache
+sudo chgrp -R www-data /var/www/talk/storage /var/www/talk/bootstrap/cache
 if [ $? -eq 0 ]; then
     print_success "Group ownership of storage and bootstrap/cache changed to www-data successfully."
 else
@@ -632,7 +632,7 @@ else
 fi
 
 # Set permissions to ug+rwX for storage and bootstrap/cache
-sudo chmod -R ug+rwX /var/www/fspbx/storage /var/www/fspbx/bootstrap/cache
+sudo chmod -R ug+rwX /var/www/talk/storage /var/www/talk/bootstrap/cache
 if [ $? -eq 0 ]; then
     print_success "Permissions set to ug+rwX for storage and bootstrap/cache successfully."
 else
@@ -640,19 +640,19 @@ else
     exit 1
 fi
 
-# Set /var/www/fspbx as a safe directory for Git
-sudo git config --global --add safe.directory /var/www/fspbx
+# Set /var/www/talk as a safe directory for Git
+sudo git config --global --add safe.directory /var/www/talk
 if [ $? -eq 0 ]; then
-    print_success "/var/www/fspbx added to Git's safe.directory list."
+    print_success "/var/www/talk added to Git's safe.directory list."
 else
-    print_error "Error occurred while adding /var/www/fspbx to Git's safe.directory list."
+    print_error "Error occurred while adding /var/www/talk to Git's safe.directory list."
     exit 1
 fi
 
 # Legacy email_queue/fax_queue services are retired; native queues use Horizon.
 # Update settings for event_guard service
 # Copy event_guard service file
-sudo cp /var/www/fspbx/public/app/event_guard/resources/service/debian.service /etc/systemd/system/event_guard.service
+sudo cp /var/www/talk/public/app/event_guard/resources/service/debian.service /etc/systemd/system/event_guard.service
 if [ $? -eq 0 ]; then
     print_success "event_guard service file copied successfully."
 else
@@ -661,7 +661,7 @@ else
 fi
 
 # Update settings for event_guard service
-sudo sed -i "s|WorkingDirectory=/var/www/fusionpbx|WorkingDirectory=/var/www/fspbx/public|" /etc/systemd/system/event_guard.service
+sudo sed -i "s|WorkingDirectory=/var/www/fusionpbx|WorkingDirectory=/var/www/talk/public|" /etc/systemd/system/event_guard.service
 if [ $? -eq 0 ]; then
     print_success "Updated WorkingDirectory for event_guard service successfully."
 else
@@ -669,7 +669,7 @@ else
     exit 1
 fi
 
-sudo sed -i "s|ExecStart=/usr/bin/php /var/www/fusionpbx/app/event_guard/resources/service/event_guard.php|ExecStart=/usr/bin/php /var/www/fspbx/public/app/event_guard/resources/service/event_guard.php|" /etc/systemd/system/event_guard.service
+sudo sed -i "s|ExecStart=/usr/bin/php /var/www/fusionpbx/app/event_guard/resources/service/event_guard.php|ExecStart=/usr/bin/php /var/www/talk/public/app/event_guard/resources/service/event_guard.php|" /etc/systemd/system/event_guard.service
 if [ $? -eq 0 ]; then
     print_success "Updated ExecStart for event_guard service successfully."
 else
@@ -742,7 +742,7 @@ install_supervisor_config install/reverb.conf || exit 1
 # restarting Supervisor. Do not start listeners or workers before that point.
 print_success "Seeding the database and configuring FS PBX..."
 # Navigate to Laravel project directory
-cd /var/www/fspbx
+cd /var/www/talk
 # Run Laravel's initial seed command
 if ! php artisan fspbx:initial-seed; then
     print_error "Error occurred during database seeding and FS PBX configuration."

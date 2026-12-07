@@ -24,7 +24,7 @@ fi
 
 if [ ! -f "$ESL_SO_SRC" ]; then
   print_error "Missing ESL module: $ESL_SO_SRC"
-  print_error "Place your compiled module at: /var/www/fspbx/install/esl-8.4.so"
+  print_error "Place your compiled module at: /var/www/talk/install/esl-8.4.so"
   exit 1
 fi
 

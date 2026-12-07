@@ -28,7 +28,7 @@ detect_platform() {
   [[ ${1:-} == --skip-unsupported ]] || fail "$photo_platform_error"
   echo "WARNING: Photo processing setup skipped. $photo_platform_error" >&2
   echo 'WARNING: Outbound photo conversion/compression may fail until compatible dependencies are installed.' >&2
-  echo 'After upgrading the OS, run: bash /var/www/fspbx/install/install_message_photos.sh' >&2
+  echo 'After upgrading the OS, run: bash /var/www/talk/install/install_message_photos.sh' >&2
   return 1
 }
 

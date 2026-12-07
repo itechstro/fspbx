@@ -20,7 +20,7 @@ fi
 
 # Define the cron job entries as a string
 CRON_JOBS="
-* * * * * cd /var/www/fspbx && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /var/www/talk && php artisan schedule:run >> /dev/null 2>&1
 "
 
 # Define the cron job entries to remove (regex pattern matching)

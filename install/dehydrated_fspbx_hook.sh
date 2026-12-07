@@ -6,14 +6,14 @@ set -euo pipefail
 export PATH="${PATH:-/usr/bin:/bin}:/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
 
 CONFIG_FILE="${FSPBX_CERT_CONFIG:-/etc/dehydrated/fspbx-deployment.conf}"
-DEPLOY_HELPER="${FSPBX_DEPLOY_HELPER:-/var/www/fspbx/install/deploy_nginx_certificate.sh}"
+DEPLOY_HELPER="${FSPBX_DEPLOY_HELPER:-/var/www/talk/install/deploy_nginx_certificate.sh}"
 
 [[ -r "$CONFIG_FILE" ]] || { echo "FS PBX certificate deployment config is missing." >&2; exit 1; }
 # shellcheck source=/dev/null
 source "$CONFIG_FILE"
 
 MODE="${MODE:-single}"
-WELLKNOWN_DIR="${WELLKNOWN_DIR:-/var/www/fspbx/public/.well-known/acme-challenge}"
+WELLKNOWN_DIR="${WELLKNOWN_DIR:-/var/www/talk/public/.well-known/acme-challenge}"
 
 validate_token() {
     [[ "${1:-}" =~ ^[A-Za-z0-9_-]{1,255}$ ]]

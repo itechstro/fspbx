@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import uuid
 
-APP = Path("/var/www/fspbx")
+APP = Path("/var/www/talk")
 APP_MEMBER = "var/www/fspbx"
 # Keep the target's installed binaries, generated frontend, OS services and DB credentials.
 DATA_ROOTS = (
@@ -496,7 +496,7 @@ def main():
         parser.error("run as root so credentials and temporary media remain private")
     os.umask(0o077)
     if not (APP / "artisan").is_file():
-        raise ValueError("Install FS PBX at /var/www/fspbx before restoring.")
+        raise ValueError("Install FS PBX at /var/www/talk before restoring.")
     if args.apply and not shutil.which("rsync"):
         raise ValueError("Install rsync on the replacement before applying a restore.")
     with tempfile.TemporaryDirectory(prefix="fspbx-restore-", dir=args.work_dir) as tmp:

@@ -6,7 +6,7 @@ phone_models=("vvx300" "vvx301" "vvx310" "vvx311" "vvx400" "vvx401" "vvx410" "vv
 
 # Iterate over phone models
 for model in "${phone_models[@]}"; do
-    directory="/var/www/fspbx/public/resources/templates/provision/polycom/${model}"
+    directory="/var/www/talk/public/resources/templates/provision/polycom/${model}"
     if [ ! -d "$directory" ]; then
         mkdir -p "$directory"
     fi

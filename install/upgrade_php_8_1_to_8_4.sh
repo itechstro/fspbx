@@ -148,7 +148,7 @@ ensure_php84_module() {
 }
 
 install_esl_php84_via_installer() {
-  local installer="/var/www/fspbx/install/install_esl_extension.sh"
+  local installer="/var/www/talk/install/install_esl_extension.sh"
 
   if [ ! -f "$installer" ]; then
     print_error "ESL installer not found: $installer"
@@ -164,7 +164,7 @@ install_esl_php84_via_installer() {
     return 0
   fi
   
-  print_error "❌ ESL failed to load. Please check /var/www/fspbx/install/install_esl_extension.sh manually."
+  print_error "❌ ESL failed to load. Please check /var/www/talk/install/install_esl_extension.sh manually."
   # We do not exit 1 here to allow the rest of the update to finish, but warn heavily
 }
 

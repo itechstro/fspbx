@@ -100,7 +100,7 @@ EOF
 }
 
 install_esl_php84_via_installer() {
-  local installer="/var/www/fspbx/install/install_esl_extension.sh"
+  local installer="/var/www/talk/install/install_esl_extension.sh"
 
   if [ ! -f "$installer" ]; then
     print_error "ESL installer not found: $installer"

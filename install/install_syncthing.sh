@@ -104,8 +104,8 @@ SYNC_FOLDERS=(
   "/var/cache/fusionpbx|300"
   "/var/lib/freeswitch/recordings|3600"
   "/var/lib/freeswitch/storage|3600"
-  "/var/www/fspbx/public/resources/templates/provision|3600"
-  "/var/www/fspbx/storage/app/billing|3600"
+  "/var/www/talk/public/resources/templates/provision|3600"
+  "/var/www/talk/storage/app/billing|3600"
 )
 
 # ========= Helpers =========
