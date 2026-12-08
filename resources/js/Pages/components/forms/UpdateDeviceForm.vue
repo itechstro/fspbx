@@ -1079,7 +1079,7 @@
                                                         {{ $t('TalkPhone settings for an extension are on the Mobile App tab. This page shows the QR code for a TalkPhone device.') }}
                                                     </p>
                                                     <p class="mt-2 text-sm text-gray-600">
-                                                        {{ $t('Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local or server, dnd_on defaults to *78, and dnd_off defaults to *79.') }}
+                                                        {{ $t('Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local, server, or serverCode. server uses the server API. Feature codes apply when dnd_mode is serverCode. dnd_on defaults to *78, and dnd_off defaults to *79.') }}
                                                     </p>
                                                 </StaticElement>
 
@@ -1094,7 +1094,7 @@
                                                         <div><strong>{{ $t('PBX type') }}:</strong> {{ talkphonePbxTypeLabel(talkphonePreview.summary?.pbxType) }}</div>
                                                         <div><strong>{{ $t('Transport') }}:</strong> {{ talkphonePreview.summary?.transport }} :{{ talkphonePreview.summary?.port }}</div>
                                                         <div><strong>{{ $t('Voicemail') }}:</strong> {{ talkphonePreview.summary?.voicemailNumber || $t('Hidden') }}</div>
-                                                        <div><strong>{{ $t('Do Not Disturb') }}:</strong> {{ talkphonePreview.summary?.dndMode === 'server' ? $t('On the server') : $t('On this phone') }} ({{ talkphonePreview.summary?.dndOn || '*78' }} / {{ talkphonePreview.summary?.dndOff || '*79' }})</div>
+                                                        <div><strong>{{ $t('Do Not Disturb') }}:</strong> {{ talkphoneDndLabel(talkphonePreview.summary?.dndMode) }}<span v-if="talkphonePreview.summary?.dndMode === 'serverCode'"> ({{ talkphonePreview.summary?.dndOn || '*78' }} / {{ talkphonePreview.summary?.dndOff || '*79' }})</span></div>
                                                         <div><strong>{{ $t('Codecs') }}:</strong> {{ (talkphonePreview.summary?.codecs || []).join(', ') }}</div>
                                                         <div><strong>{{ $t('Video codecs') }}:</strong> {{ (talkphonePreview.summary?.videoCodecs || []).join(', ') || $t('None') }}</div>
                                                         <div v-if="talkphonePreview.summary?.mac"><strong>{{ $t('MAC Address') }}:</strong> {{ talkphonePreview.summary.mac }}</div>
@@ -1675,6 +1675,11 @@ const keyTypesWithSelect = KEY_TYPES_WITH_VALUE_SELECT
 const keyTypesWithValueText = KEY_TYPES_WITH_VALUE_TEXT
 
 const talkphonePreview = ref(null)
+const talkphoneDndLabel = (mode) => {
+    if (mode === 'serverCode') return trans('On the server (feature codes)')
+    if (mode === 'server') return trans('On the server (API)')
+    return trans('On this phone')
+}
 const talkphonePbxTypeLabel = (type) => ({
     cloudplay_talk: trans('CloudPLAY Talk'),
     mitel_mx_one: trans('Mitel MiVoice MX-ONE'),

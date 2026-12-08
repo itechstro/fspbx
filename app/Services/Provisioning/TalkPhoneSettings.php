@@ -288,8 +288,7 @@ class TalkPhoneSettings
         if (! in_array($media, ['SRTP', 'RTP'], true)) {
             $media = strtoupper($fallback['media_transport']) === 'RTP' ? 'RTP' : 'SRTP';
         }
-        $dnd = strtolower(trim((string) ($input['dnd_mode'] ?? '')));
-        $dnd = $dnd === 'server' ? 'server' : ($dnd === 'local' ? 'local' : (strtolower($fallback['dnd_mode']) === 'server' ? 'server' : 'local'));
+        $dnd = self::normalizeDndMode((string) ($input['dnd_mode'] ?? ''), (string) $fallback['dnd_mode']);
         $port = trim((string) ($input['port'] ?? ''));
         if (! ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
             $port = $fallback['port'];
@@ -384,7 +383,7 @@ class TalkPhoneSettings
             'ws_path' => '',
             'media_transport' => 'SRTP',
             'voicemail_number' => '*97',
-            'dnd_mode' => 'local',
+            'dnd_mode' => 'server',
             'dnd_on' => '*78',
             'dnd_off' => '*79',
             'codecs' => implode(',', self::DEFAULT_CODECS),
@@ -402,7 +401,7 @@ class TalkPhoneSettings
                 'transport' => 'UDP',
                 'port' => '5060',
                 'media_transport' => 'RTP',
-                'dnd_mode' => 'server',
+                'dnd_mode' => 'serverCode',
                 'dnd_on' => '*27#',
                 'dnd_off' => '#27#',
                 'voicemail_number' => '',
@@ -416,7 +415,7 @@ class TalkPhoneSettings
                 'transport' => 'UDP',
                 'port' => '5060',
                 'media_transport' => 'RTP',
-                'dnd_mode' => 'server',
+                'dnd_mode' => 'serverCode',
                 'dnd_on' => '*5',
                 'dnd_off' => '#5',
                 'voicemail_number' => '',
@@ -425,7 +424,10 @@ class TalkPhoneSettings
                 'codec_choices' => 'PCMU,PCMA,G722',
                 'video_codec_choices' => 'H264',
             ]),
-            'other_sip' => array_merge($cloudplay, ['label' => 'Other SIP Server']),
+            'other_sip' => array_merge($cloudplay, [
+                'label' => 'Other SIP Server',
+                'dnd_mode' => 'local',
+            ]),
         ];
     }
 
@@ -974,12 +976,31 @@ class TalkPhoneSettings
     private static function dndMode(array $picked, string $fallback): string
     {
         if (! $picked['set']) {
-            return strtolower($fallback) === 'server' ? 'server' : 'local';
+            return self::normalizeDndMode($fallback, 'local');
         }
 
-        $value = strtolower(trim((string) ($picked['value'] ?? '')));
+        return self::normalizeDndMode((string) ($picked['value'] ?? ''), $fallback);
+    }
 
-        return $value === 'server' ? 'server' : 'local';
+    /**
+     * Values the TalkPhone app reads: local, server (server API), serverCode (feature codes).
+     */
+    private static function normalizeDndMode(string $value, string $fallback): string
+    {
+        return self::canonicalDndMode($value) ?? self::canonicalDndMode($fallback) ?? 'local';
+    }
+
+    private static function canonicalDndMode(string $value): ?string
+    {
+        $value = strtolower(trim($value));
+        $value = str_replace(['_', '-'], '', $value);
+
+        return match ($value) {
+            'local' => 'local',
+            'server', 'api' => 'server',
+            'servercode' => 'serverCode',
+            default => null,
+        };
     }
 
     private static function featureCode(array $picked, string $fallback): string

@@ -270,7 +270,8 @@
                             <div class="mt-1 flex items-center gap-2">
                                 <select v-model="talkphoneForm.dnd_mode" class="block min-w-0 flex-1 rounded-md border-gray-300">
                                     <option value="local">On this phone</option>
-                                    <option value="server">On the server</option>
+                                    <option value="server">On the server (API)</option>
+                                    <option value="serverCode">On the server (feature codes)</option>
                                 </select>
                                 <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.dnd_mode" class="shrink-0" />
                             </div>
@@ -439,7 +440,8 @@
                             <div class="mt-1 flex items-center gap-2">
                                 <select v-model="pbxProfileForm.dnd_mode" class="block min-w-0 flex-1 rounded-md border-gray-300">
                                     <option value="local">On this phone</option>
-                                    <option value="server">On the server</option>
+                                    <option value="server">On the server (API)</option>
+                                    <option value="serverCode">On the server (feature codes)</option>
                                 </select>
                                 <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.dnd_mode" class="shrink-0" />
                             </div>
@@ -576,7 +578,7 @@ const cloudplayTalkProfile = {
     ws_path: '',
     media_transport: 'SRTP',
     voicemail_number: '*97',
-    dnd_mode: 'local',
+    dnd_mode: 'server',
     dnd_on: '*78',
     dnd_off: '*79',
     codecs: 'opus,G722,PCMU,PCMA',
@@ -588,15 +590,21 @@ const cloudplayTalkProfile = {
 };
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
 });
 const talkphoneActiveProfile = computed(() => talkphoneProfiles.value[talkphoneForm.value.pbx_type] || talkphoneProfiles.value.cloudplay_talk);
 const talkphoneApplying = ref(false);
+const talkphoneCanonicalDndMode = (value) => {
+    const mode = String(value ?? '').trim().toLowerCase().replace(/[_-]/g, '');
+    if (mode === 'servercode') return 'serverCode';
+    if (mode === 'server' || mode === 'api') return 'server';
+    return 'local';
+};
 const talkphoneCanonicalSelect = (key, value) => {
     const current = String(value ?? '').trim();
-    if (key === 'dnd_mode') return current.toLowerCase() === 'server' ? 'server' : 'local';
+    if (key === 'dnd_mode') return talkphoneCanonicalDndMode(current);
     return current.toUpperCase();
 };
 const applyPbxProfile = (type) => {
@@ -627,12 +635,11 @@ watch(() => pbxProfileForm.value.pbx_type, (next, previous) => {
     if (pbxProfileApplying.value || !next || next === previous) return;
     applyPbxProfile(next);
 });
-const pbxProfileServerDnd = computed(() => String(pbxProfileForm.value.dnd_mode || '').trim() === 'server');
+const pbxProfileServerDnd = computed(() => talkphoneCanonicalDndMode(pbxProfileForm.value.dnd_mode) === 'serverCode');
 const talkphoneServerDnd = computed(() => {
-    const mode = String(talkphoneForm.value.dnd_mode || '').trim();
-    if (mode === 'server') return true;
-    if (mode === 'local') return false;
-    return talkphoneActiveProfile.value.dnd_mode === 'server';
+    const raw = String(talkphoneForm.value.dnd_mode || '').trim();
+    if (raw) return talkphoneCanonicalDndMode(raw) === 'serverCode';
+    return talkphoneCanonicalDndMode(talkphoneActiveProfile.value.dnd_mode) === 'serverCode';
 });
 const talkphoneCodecLabels = {
     opus: 'Opus',

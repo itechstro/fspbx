@@ -6317,5 +6317,8 @@
     "Choosing a PBX type fills these fields from the Mobile Apps settings. Change a field to keep a different value for this extension.": "Choosing a PBX type fills these fields from the Mobile Apps settings. Change a field to keep a different value for this extension.",
     "TalkPhone settings saved. Pushed the selected settings to :count extensions.": "TalkPhone settings saved. Pushed the selected settings to :count extensions.",
     "TalkPhone PBX type saved. Pushed the selected settings to :tenants tenants and :extensions extensions.": "TalkPhone PBX type saved. Pushed the selected settings to :tenants tenants and :extensions extensions.",
-    "Server address": "Server address"
+    "Server address": "Server address",
+    "Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local, server, or serverCode. server uses the server API. Feature codes apply when dnd_mode is serverCode. dnd_on defaults to *78, and dnd_off defaults to *79.": "Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local, server, or serverCode. server uses the server API. Feature codes apply when dnd_mode is serverCode. dnd_on defaults to *78, and dnd_off defaults to *79.",
+    "On the server (API)": "On the server (API)",
+    "On the server (feature codes)": "On the server (feature codes)"
 }

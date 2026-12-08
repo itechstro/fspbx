@@ -17,7 +17,7 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('', $settings['wsPath']);
         $this->assertSame('SRTP', $settings['mediaTransport']);
         $this->assertSame('*97', $settings['voicemailNumber']);
-        $this->assertSame('local', $settings['dndMode']);
+        $this->assertSame('server', $settings['dndMode']);
         $this->assertSame('*78', $settings['dndOn']);
         $this->assertSame('*79', $settings['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $settings['codecs']);
@@ -102,7 +102,7 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('pbx.example.com', $payload['server']);
         $this->assertSame('', TalkPhoneSettings::resolve([], [])['server']);
         $this->assertSame('talk', $payload['pbxType']);
-        $this->assertSame('local', $payload['dndMode']);
+        $this->assertSame('server', $payload['dndMode']);
         $this->assertSame('*78', $payload['dndOn']);
         $this->assertSame('*79', $payload['dndOff']);
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $payload['codecs']);
@@ -125,12 +125,12 @@ class TalkPhoneSettingsTest extends TestCase
     public function test_server_dnd_uses_the_talk_feature_codes(): void
     {
         $settings = TalkPhoneSettings::resolve([], [
-            'talkphone_dnd_mode' => 'server',
+            'talkphone_dnd_mode' => 'serverCode',
             'talkphone_dnd_on' => '*78',
             'talkphone_dnd_off' => '*79',
         ]);
 
-        $this->assertSame('server', $settings['dndMode']);
+        $this->assertSame('serverCode', $settings['dndMode']);
         $this->assertSame('*78', $settings['dndOn']);
         $this->assertSame('*79', $settings['dndOff']);
 
@@ -140,6 +140,13 @@ class TalkPhoneSettingsTest extends TestCase
             'talkphone_dnd_mode' => 'server',
         ]);
         $this->assertSame('local', $device['dndMode']);
+
+        $api = TalkPhoneSettings::resolve([
+            'dnd_mode' => 'api',
+        ], [
+            'talkphone_dnd_mode' => 'serverCode',
+        ]);
+        $this->assertSame('server', $api['dndMode']);
     }
 
 
@@ -207,7 +214,7 @@ class TalkPhoneSettingsTest extends TestCase
             $this->assertSame('RTP', $settings['mediaTransport']);
             $this->assertSame(['PCMU', 'PCMA', 'G722'], $settings['codecs']);
             $this->assertSame(['H264'], $settings['videoCodecs']);
-            $this->assertSame('server', $settings['dndMode']);
+            $this->assertSame('serverCode', $settings['dndMode']);
             $this->assertSame('', $settings['voicemailNumber']);
             $this->assertSame('PCMU,PCMA,G722', TalkPhoneSettings::profile($type)['codec_choices']);
             $this->assertSame('H264', TalkPhoneSettings::profile($type)['video_codec_choices']);
@@ -225,9 +232,18 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('WSS', $talk['transport']);
         $this->assertSame(7443, $talk['port']);
         $this->assertSame('SRTP', $talk['mediaTransport']);
-        $this->assertSame('local', $talk['dndMode']);
+        $this->assertSame('server', $talk['dndMode']);
         $this->assertSame('*78', $talk['dndOn']);
         $this->assertSame('*79', $talk['dndOff']);
+
+        $other = TalkPhoneSettings::resolve(['pbx_type' => 'other_sip'], []);
+        $this->assertSame('local', $other['dndMode']);
+
+        $kept = TalkPhoneSettings::normalizeProfile(
+            ['dnd_mode' => 'not-a-mode'],
+            TalkPhoneSettings::builtinProfiles()['cloudplay_talk']
+        );
+        $this->assertSame('server', $kept['dnd_mode']);
     }
 
     public function test_tenant_values_stay_on_the_selected_pbx_type(): void

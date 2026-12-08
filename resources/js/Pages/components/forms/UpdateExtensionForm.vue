@@ -1742,7 +1742,8 @@
                                                                     <label class="block">{{ $t('Do Not Disturb') }}
                                                                         <select v-model="talkphoneSettings.dnd_mode" class="mt-1 block w-full rounded-md border-gray-300 text-sm">
                                                                             <option value="local">{{ $t('On this phone') }}</option>
-                                                                            <option value="server">{{ $t('On the server') }}</option>
+                                                                            <option value="server">{{ $t('On the server (API)') }}</option>
+                                                                            <option value="serverCode">{{ $t('On the server (feature codes)') }}</option>
                                                                         </select>
                                                                     </label>
                                                                     <div v-if="talkphoneServerDnd" class="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
@@ -2388,7 +2389,7 @@ const cloudplayTalkProfile = {
     ws_path: '',
     media_transport: 'SRTP',
     voicemail_number: '*97',
-    dnd_mode: 'local',
+    dnd_mode: 'server',
     dnd_on: '*78',
     dnd_off: '*79',
     codecs: 'opus,G722,PCMU,PCMA',
@@ -2400,9 +2401,9 @@ const cloudplayTalkProfile = {
 }
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'server', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
 })
 const talkphoneKnownType = (type) => talkphoneProfiles.value[type] ? type : 'cloudplay_talk'
 const talkphoneInheritedType = () => talkphoneKnownType(talkphoneDefaults.value.pbx_type || 'cloudplay_talk')
@@ -2416,9 +2417,15 @@ const talkphoneOwnValue = (saved, key) => {
     return value !== undefined && value !== null && String(value).trim() !== ''
 }
 const talkphoneSelectFields = ['transport', 'media_transport', 'dnd_mode']
+const talkphoneCanonicalDndMode = (value) => {
+    const mode = String(value ?? '').trim().toLowerCase().replace(/[_-]/g, '')
+    if (mode === 'servercode') return 'serverCode'
+    if (mode === 'server' || mode === 'api') return 'server'
+    return 'local'
+}
 const talkphoneCanonicalSelect = (key, value) => {
     const current = String(value ?? '').trim()
-    if (key === 'dnd_mode') return current.toLowerCase() === 'server' ? 'server' : 'local'
+    if (key === 'dnd_mode') return talkphoneCanonicalDndMode(current)
     return current.toUpperCase()
 }
 const talkphoneInheritedSelect = (key, profile = talkphoneActiveProfile.value) => {
@@ -2447,10 +2454,9 @@ const copyTalkphoneProfile = (form, profile) => {
     form.register_expires = String(profile.register_expires ?? '')
 }
 const talkphoneServerDnd = computed(() => {
-    const mode = String(talkphoneSettings.value.dnd_mode || '').trim().toLowerCase()
-    if (mode === 'server') return true
-    if (mode === 'local') return false
-    return String(talkphoneDefaults.value.dnd_mode || talkphoneActiveProfile.value.dnd_mode || '').trim().toLowerCase() === 'server'
+    const raw = String(talkphoneSettings.value.dnd_mode || '').trim()
+    if (raw) return talkphoneCanonicalDndMode(raw) === 'serverCode'
+    return talkphoneCanonicalDndMode(talkphoneDefaults.value.dnd_mode || talkphoneActiveProfile.value.dnd_mode) === 'serverCode'
 })
 const talkphoneCodecLabels = {
     opus: 'Opus',
