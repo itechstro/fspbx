@@ -1756,6 +1756,12 @@
                                                                     </div>
                                                                 </div>
                                                             </section>
+                                                            <section class="border-t border-gray-200 pt-4">
+                                                                <TalkPhoneSoftkeysEditor
+                                                                    :model-value="talkphoneSettings.softkeys"
+                                                                    :hint="$t('The phone shows this panel first when any key is set. Leave it matching the tenant value to inherit those keys. Clear every key to hide the panel on this extension.')"
+                                                                    @update:model-value="talkphoneSettings.softkeys = $event" />
+                                                            </section>
                                                         </div>
                                                         <button type="button" class="mt-3 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white"
                                                             :disabled="talkphoneSettingsSaving"
@@ -2250,6 +2256,8 @@ import CompanyCallerIdModal from '../modal/CompanyCallerIdModal.vue';
 import { ClipboardDocumentIcon } from "@heroicons/vue/24/outline";
 import { ExclamationTriangleIcon } from '@heroicons/vue/20/solid'
 import { trans } from '@i18n';
+import TalkPhoneSoftkeysEditor from './TalkPhoneSoftkeysEditor.vue';
+import { encodeTalkPhoneSoftkeys, parseTalkPhoneSoftkeys } from './talkphoneSoftkeys';
 
 
 const emit = defineEmits(['close', 'error', 'success', 'refresh-data'])
@@ -2375,6 +2383,7 @@ const talkphoneSettings = ref({
     video_codecs: '',
     allow_bad_certificate: false,
     register_expires: '',
+    softkeys: [],
 })
 const talkphoneDefaults = ref({})
 const talkphoneSettingsLoaded = ref(false)
@@ -2398,6 +2407,7 @@ const cloudplayTalkProfile = {
     video_codec_choices: 'VP8,VP9,H264,AV1',
     allow_bad_certificate: 'false',
     register_expires: '600',
+    softkeys: '[]',
 }
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
@@ -2452,6 +2462,7 @@ const copyTalkphoneProfile = (form, profile) => {
     form.video_codecs = String(profile.video_codecs ?? '')
     form.allow_bad_certificate = talkphoneTruthy(profile.allow_bad_certificate)
     form.register_expires = String(profile.register_expires ?? '')
+    form.softkeys = parseTalkPhoneSoftkeys(profile.softkeys)
 }
 const talkphoneServerDnd = computed(() => {
     const raw = String(talkphoneSettings.value.dnd_mode || '').trim()
@@ -2635,6 +2646,7 @@ const applyTalkPhoneForm = (saved = {}, defaults = {}) => {
                 ? talkphoneTruthy(defaults.allow_bad_certificate)
                 : talkphoneTruthy(chosenProfile.allow_bad_certificate)),
         register_expires: displayedText('register_expires'),
+        softkeys: parseTalkPhoneSoftkeys(displayedText('softkeys')),
     }
     syncTalkphoneCodecRows(talkphoneSettings.value)
     talkphoneSettingsLoaded.value = true
@@ -3150,6 +3162,15 @@ const talkphoneOverridePayload = () => {
             const current = String(value ?? '').trim()
             const inherited = talkphoneInheritedSelect(key)
             if (current === '' || current.toLowerCase() === inherited.toLowerCase()) {
+                continue
+            }
+            settings[key] = current
+            continue
+        }
+        if (key === 'softkeys') {
+            const current = encodeTalkPhoneSoftkeys(value)
+            const inherited = encodeTalkPhoneSoftkeys(talkphoneInheritedText('softkeys') || '[]')
+            if (current === inherited) {
                 continue
             }
             settings[key] = current

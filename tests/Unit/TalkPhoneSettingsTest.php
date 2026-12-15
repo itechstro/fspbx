@@ -24,6 +24,7 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame(['VP8', 'H264'], $settings['videoCodecs']);
         $this->assertFalse($settings['allowBadCertificate']);
         $this->assertSame(600, $settings['registerExpires']);
+        $this->assertSame([], $settings['softkeys']);
     }
 
     public function test_device_settings_override_domain_settings(): void
@@ -108,6 +109,50 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame(['opus', 'G722', 'PCMU', 'PCMA'], $payload['codecs']);
         $this->assertSame(['VP8', 'H264'], $payload['videoCodecs']);
         $this->assertSame('0a65297198ba', $payload['mac']);
+        $this->assertSame([], $payload['softkeys']);
+    }
+
+    public function test_softkeys_use_the_extension_list_or_the_tenant_profile(): void
+    {
+        $domain = [
+            'talkphone_pbx_type' => 'cloudplay_talk',
+            'talkphone_profile_cloudplay_talk' => json_encode([
+                'softkeys' => [
+                    ['label' => 'Front desk', 'value' => '1000', 'type' => 'blf'],
+                    ['label' => 'skip', 'value' => ''],
+                    ['number' => '200', 'type' => 'speed dial'],
+                ],
+            ]),
+        ];
+
+        $fromTenant = TalkPhoneSettings::resolve([], $domain);
+        $this->assertSame([
+            ['label' => 'Front desk', 'value' => '1000', 'type' => 'blf'],
+            ['label' => '200', 'value' => '200', 'type' => 'dial'],
+        ], $fromTenant['softkeys']);
+
+        $override = TalkPhoneSettings::resolve([
+            'softkeys' => '[{"label":"Security","value":"sip:2001@pbx.example","type":"presence"}]',
+        ], $domain);
+        $this->assertSame([
+            ['label' => 'Security', 'value' => 'sip:2001@pbx.example', 'type' => 'blf'],
+        ], $override['softkeys']);
+
+        $cleared = TalkPhoneSettings::resolve(['softkeys' => '[]'], $domain);
+        $this->assertSame([], $cleared['softkeys']);
+
+        $blank = TalkPhoneSettings::resolve(['softkeys' => ' '], $domain);
+        $this->assertSame($fromTenant['softkeys'], $blank['softkeys']);
+
+        $payload = TalkPhoneSettings::payload(
+            'Jane Doe',
+            '1001',
+            'secret',
+            'pbx.example.com',
+            '0a65297198ba',
+            $fromTenant
+        );
+        $this->assertSame($fromTenant['softkeys'], $payload['softkeys']);
     }
 
     public function test_generated_mac_is_a_local_unicast_address(): void

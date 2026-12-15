@@ -294,6 +294,17 @@
                         </div>
                     </div>
                 </section>
+                <section class="border-t border-gray-200 pt-4">
+                    <div class="flex items-start gap-2">
+                        <div class="min-w-0 flex-1">
+                            <TalkPhoneSoftkeysEditor
+                                :model-value="talkphoneForm.softkeys"
+                                hint="Tick the box to copy these keys onto existing extensions for this PBX type. A new extension uses this list until it sets its own. Any key shows the Softkeys panel first on the phone."
+                                @update:model-value="talkphoneForm.softkeys = $event" />
+                        </div>
+                        <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.softkeys" class="mt-1 shrink-0" />
+                    </div>
+                </section>
                 <div class="flex justify-end gap-3">
                     <button type="button" class="text-sm font-semibold text-gray-700" @click="handleModalClose">Cancel</button>
                     <button type="submit" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white" :disabled="talkphoneSaving">Save</button>
@@ -513,6 +524,8 @@ import PairCloudPlayCustomerForm from './components/forms/PairCloudPlayCustomerF
 import UpdateCloudPlaySettingsForm from './components/forms/UpdateCloudPlaySettingsForm.vue';
 import UpdateCloudPlayCustomerForm from './components/forms/UpdateCloudPlayCustomerForm.vue';
 import { BookOpenIcon, Cog6ToothIcon, PowerIcon, XCircleIcon } from '@heroicons/vue/24/outline';
+import TalkPhoneSoftkeysEditor from './components/forms/TalkPhoneSoftkeysEditor.vue';
+import { parseTalkPhoneSoftkeys } from './components/forms/talkphoneSoftkeys';
 
 const props = defineProps({
     data: Object,
@@ -548,6 +561,7 @@ const emptyTalkPhoneForm = () => ({
     video_codecs: '',
     allow_bad_certificate: false,
     register_expires: '',
+    softkeys: [],
 });
 const emptyTalkphonePush = () => ({
     pbx_type: false,
@@ -564,6 +578,7 @@ const emptyTalkphonePush = () => ({
     dnd_mode: false,
     dnd_on: false,
     dnd_off: false,
+    softkeys: false,
 });
 const talkphoneForm = ref(emptyTalkPhoneForm());
 const tenantProfileDrafts = ref({});
@@ -587,6 +602,7 @@ const cloudplayTalkProfile = {
     video_codec_choices: 'VP8,VP9,H264,AV1',
     allow_bad_certificate: 'false',
     register_expires: '600',
+    softkeys: '[]',
 };
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
@@ -765,6 +781,7 @@ const tenantFormFromProfile = (type, profile) => ({
     video_codecs: profile.video_codecs || '',
     allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(profile.allow_bad_certificate).toLowerCase()),
     register_expires: profile.register_expires || '',
+    softkeys: parseTalkPhoneSoftkeys(profile.softkeys),
 });
 const showTenantPbxType = (type) => {
     const profile = tenantProfileDrafts.value[type] || talkphoneProfiles.value[type] || talkphoneProfiles.value.cloudplay_talk;

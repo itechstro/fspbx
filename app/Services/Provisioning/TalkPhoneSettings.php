@@ -40,6 +40,7 @@ class TalkPhoneSettings
         'video_codecs',
         'allow_bad_certificate',
         'register_expires',
+        'softkeys',
     ];
 
     private const CODEC_ALIASES = [
@@ -78,7 +79,8 @@ class TalkPhoneSettings
      *     codecs: list<string>,
      *     videoCodecs: list<string>,
      *     allowBadCertificate: bool,
-     *     registerExpires: int
+     *     registerExpires: int,
+     *     softkeys: list<array{label: string, value: string, type: string}>
      * }
      */
     public static function resolve(array $device, array $domain): array
@@ -99,6 +101,7 @@ class TalkPhoneSettings
         $allowBad = self::pick($device, 'allow_bad_certificate', $scoped);
         $expires = self::pick($device, 'register_expires', $scoped);
         $server = self::pick($device, 'server', $scoped);
+        $softkeys = self::softkeys(self::pick($device, 'softkeys', $scoped));
 
         return [
             'pbxType' => $pbxType,
@@ -117,6 +120,7 @@ class TalkPhoneSettings
             'videoCodecs' => $videoCodecs,
             'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : self::truthy($profile['allow_bad_certificate']),
             'registerExpires' => self::expires($expires, (int) $profile['register_expires']),
+            'softkeys' => $softkeys,
         ];
     }
 
@@ -153,6 +157,7 @@ class TalkPhoneSettings
             'videoCodecs' => $settings['videoCodecs'],
             'allowBadCertificate' => $settings['allowBadCertificate'],
             'registerExpires' => $settings['registerExpires'],
+            'softkeys' => $settings['softkeys'],
         ];
     }
 
@@ -235,6 +240,10 @@ class TalkPhoneSettings
 
     private static function blank(mixed $value): bool
     {
+        if (is_array($value)) {
+            return $value === [];
+        }
+
         return trim((string) $value) === '';
     }
 
@@ -337,6 +346,12 @@ class TalkPhoneSettings
             'video_codecs' => $video,
             'allow_bad_certificate' => self::truthy($input['allow_bad_certificate'] ?? $fallback['allow_bad_certificate']) ? 'true' : 'false',
             'register_expires' => $expires,
+            'softkeys' => self::encodeSoftkeys(self::softkeys([
+                'set' => true,
+                'value' => array_key_exists('softkeys', $input)
+                    ? $input['softkeys']
+                    : ($fallback['softkeys'] ?? '[]'),
+            ])),
             'server' => self::cleanServer(array_key_exists('server', $input)
                 ? (string) $input['server']
                 : (string) ($fallback['server'] ?? '')),
@@ -392,6 +407,7 @@ class TalkPhoneSettings
             'video_codec_choices' => 'VP8,VP9,H264,AV1',
             'allow_bad_certificate' => 'false',
             'register_expires' => '600',
+            'softkeys' => '[]',
         ];
 
         return [
@@ -1076,6 +1092,62 @@ class TalkPhoneSettings
         }
 
         return $codecs === [] ? $fallback : $codecs;
+    }
+
+    /**
+     * @return list<array{label: string, value: string, type: string}>
+     */
+    private static function softkeys(array $picked): array
+    {
+        if (! $picked['set']) {
+            return [];
+        }
+
+        $raw = $picked['value'];
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $keys = [];
+        foreach ($raw as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $value = trim((string) ($item['value'] ?? $item['number'] ?? $item['target'] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            $value = mb_substr($value, 0, 80);
+            $label = trim((string) ($item['label'] ?? ''));
+            if ($label === '') {
+                $label = $value;
+            }
+            $label = mb_substr($label, 0, 40);
+            $type = strtolower((string) preg_replace('/[\s_-]+/', '', (string) ($item['type'] ?? 'dial')));
+            $type = in_array($type, ['blf', 'presence', 'monitor'], true) ? 'blf' : 'dial';
+            $keys[] = [
+                'label' => $label,
+                'value' => $value,
+                'type' => $type,
+            ];
+            if (count($keys) >= 32) {
+                break;
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param  list<array{label: string, value: string, type: string}>  $keys
+     */
+    private static function encodeSoftkeys(array $keys): string
+    {
+        return json_encode($keys, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]';
     }
 
     private static function expires(array $picked, int $fallback): int
