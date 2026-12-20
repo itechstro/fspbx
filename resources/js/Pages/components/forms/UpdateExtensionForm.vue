@@ -1493,7 +1493,17 @@
                                                             </h3>
                                                             <div v-if="mobileAppOptions?.provider === 'talkphone'" class="mb-4 space-y-2 text-sm">
                                                                 <div><strong>{{ $t('MAC Address') }}:</strong> <span class="font-mono">{{ mobileAppOptions?.talkphone?.mac }}</span></div>
-                                                                <div class="break-all"><strong>{{ $t('Link') }}:</strong> {{ mobileAppOptions?.talkphone?.url }}</div>
+                                                                <div class="flex items-center gap-1">
+                                                                    <div class="break-all"><strong>{{ $t('Link') }}:</strong> {{ mobileAppOptions?.talkphone?.url }}</div>
+                                                                    <button v-if="mobileAppOptions?.talkphone?.url" type="button"
+                                                                        @click="handleCopyToClipboard(mobileAppOptions.talkphone.url)"
+                                                                        class="shrink-0 p-1 rounded-full text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2"
+                                                                        :title="$t('Copy to clipboard')"
+                                                                        :aria-label="$t('Copy to clipboard')">
+                                                                        <ClipboardDocumentIcon
+                                                                            class="h-4 w-4 text-gray-500 hover:text-gray-900 cursor-pointer" />
+                                                                    </button>
+                                                                </div>
                                                                 <p class="text-xs text-gray-500">{{ $t('Scan the QR code in TalkPhone. The phone stores this MAC and uses it to download the address book.') }}</p>
                                                                 <p class="text-xs text-gray-500">{{ $t('A phone set up without the QR code can download the address book by signing in with the extension number and SIP password.') }}</p>
                                                                 <div class="flex flex-wrap gap-2">
@@ -2403,7 +2413,7 @@ const cloudplayTalkProfile = {
     dnd_off: '*79',
     codecs: 'opus,G722,PCMU,PCMA',
     video_codecs: 'VP8,H264',
-    codec_choices: 'opus,G722,PCMU,PCMA',
+    codec_choices: 'opus,G722,PCMU,PCMA,iLBC',
     video_codec_choices: 'VP8,VP9,H264,AV1',
     allow_bad_certificate: 'false',
     register_expires: '600',
@@ -2411,8 +2421,8 @@ const cloudplayTalkProfile = {
 }
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
     other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
 })
 const talkphoneKnownType = (type) => talkphoneProfiles.value[type] ? type : 'cloudplay_talk'
@@ -2474,6 +2484,7 @@ const talkphoneCodecLabels = {
     g722: 'G.722',
     pcmu: 'PCMU',
     pcma: 'PCMA',
+    ilbc: 'iLBC',
     vp8: 'VP8',
     vp9: 'VP9',
     h264: 'H.264',
@@ -2484,6 +2495,7 @@ const talkphoneCodecValue = {
     g722: 'G722',
     pcmu: 'PCMU',
     pcma: 'PCMA',
+    ilbc: 'iLBC',
     vp8: 'VP8',
     vp9: 'VP9',
     h264: 'H264',
@@ -2492,7 +2504,7 @@ const talkphoneCodecValue = {
 const talkphoneCodecCatalog = (field, profile = talkphoneActiveProfile.value) => {
     const choices = field === 'video_codecs'
         ? (profile?.video_codec_choices || 'VP8,VP9,H264,AV1')
-        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA')
+        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA,iLBC')
     const rows = []
     String(choices).split(',').forEach((part) => {
         const value = talkphoneCodecValue[part.trim().toLowerCase()]

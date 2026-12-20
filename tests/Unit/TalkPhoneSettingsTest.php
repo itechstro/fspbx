@@ -52,6 +52,17 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('/ws', $settings['wsPath']);
     }
 
+    public function test_ilbc_codec_is_kept_in_canonical_form(): void
+    {
+        $settings = TalkPhoneSettings::resolve(['codecs' => 'ilbc, PCMU, G722'], []);
+
+        $this->assertSame(['iLBC', 'PCMU', 'G722'], $settings['codecs']);
+
+        $settings = TalkPhoneSettings::resolve([], ['talkphone_codecs' => 'PCMA,iLBC']);
+
+        $this->assertSame(['PCMA', 'iLBC'], $settings['codecs']);
+    }
+
     public function test_blank_device_values_do_not_hide_domain_settings(): void
     {
         $settings = TalkPhoneSettings::resolve(
@@ -261,7 +272,7 @@ class TalkPhoneSettingsTest extends TestCase
             $this->assertSame(['H264'], $settings['videoCodecs']);
             $this->assertSame('serverCode', $settings['dndMode']);
             $this->assertSame('', $settings['voicemailNumber']);
-            $this->assertSame('PCMU,PCMA,G722', TalkPhoneSettings::profile($type)['codec_choices']);
+            $this->assertSame('PCMU,PCMA,G722,opus', TalkPhoneSettings::profile($type)['codec_choices']);
             $this->assertSame('H264', TalkPhoneSettings::profile($type)['video_codec_choices']);
         }
 

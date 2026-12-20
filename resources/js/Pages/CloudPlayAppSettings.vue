@@ -598,7 +598,7 @@ const cloudplayTalkProfile = {
     dnd_off: '*79',
     codecs: 'opus,G722,PCMU,PCMA',
     video_codecs: 'VP8,H264',
-    codec_choices: 'opus,G722,PCMU,PCMA',
+    codec_choices: 'opus,G722,PCMU,PCMA,iLBC',
     video_codec_choices: 'VP8,VP9,H264,AV1',
     allow_bad_certificate: 'false',
     register_expires: '600',
@@ -606,8 +606,8 @@ const cloudplayTalkProfile = {
 };
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722', video_codec_choices: 'H264' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
     other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
 });
 const talkphoneActiveProfile = computed(() => talkphoneProfiles.value[talkphoneForm.value.pbx_type] || talkphoneProfiles.value.cloudplay_talk);
@@ -662,6 +662,7 @@ const talkphoneCodecLabels = {
     g722: 'G.722',
     pcmu: 'PCMU',
     pcma: 'PCMA',
+    ilbc: 'iLBC',
     vp8: 'VP8',
     vp9: 'VP9',
     h264: 'H.264',
@@ -672,6 +673,7 @@ const talkphoneCodecValue = {
     g722: 'G722',
     pcmu: 'PCMU',
     pcma: 'PCMA',
+    ilbc: 'iLBC',
     vp8: 'VP8',
     vp9: 'VP9',
     h264: 'H264',
@@ -680,7 +682,7 @@ const talkphoneCodecValue = {
 const talkphoneCodecCatalog = (field, profile = talkphoneActiveProfile.value) => {
     const choices = field === 'video_codecs'
         ? (profile?.video_codec_choices || 'VP8,VP9,H264,AV1')
-        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA');
+        : (profile?.codec_choices || 'opus,G722,PCMU,PCMA,iLBC');
     const rows = [];
     String(choices).split(',').forEach((part) => {
         const value = talkphoneCodecValue[part.trim().toLowerCase()];

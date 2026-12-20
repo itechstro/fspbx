@@ -1081,6 +1081,9 @@
                                                     <p class="mt-2 text-sm text-gray-600">
                                                         {{ $t('Device settings on the Advanced tab can override Do Not Disturb: dnd_mode is local, server, or serverCode. server uses the server API. Feature codes apply when dnd_mode is serverCode. dnd_on defaults to *78, and dnd_off defaults to *79.') }}
                                                     </p>
+                                                    <p class="mt-2 text-sm text-gray-600">
+                                                        {{ $t('The codecs device setting lists audio codecs in priority order: opus, G722, PCMU, PCMA, iLBC. On plain-RTP (media_transport RTP) accounts the phone uses PCMU, PCMA, G722, and opus.') }}
+                                                    </p>
                                                 </StaticElement>
 
                                                 <StaticElement name="talkphone_preview">

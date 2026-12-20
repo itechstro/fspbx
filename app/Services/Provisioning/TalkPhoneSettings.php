@@ -53,6 +53,7 @@ class TalkPhoneSettings
         'pcma' => 'PCMA',
         'g711a' => 'PCMA',
         'g.711a' => 'PCMA',
+        'ilbc' => 'iLBC',
     ];
 
     private const VIDEO_CODEC_ALIASES = [
@@ -403,7 +404,7 @@ class TalkPhoneSettings
             'dnd_off' => '*79',
             'codecs' => implode(',', self::DEFAULT_CODECS),
             'video_codecs' => implode(',', self::DEFAULT_VIDEO_CODECS),
-            'codec_choices' => 'opus,G722,PCMU,PCMA',
+            'codec_choices' => 'opus,G722,PCMU,PCMA,iLBC',
             'video_codec_choices' => 'VP8,VP9,H264,AV1',
             'allow_bad_certificate' => 'false',
             'register_expires' => '600',
@@ -423,7 +424,7 @@ class TalkPhoneSettings
                 'voicemail_number' => '',
                 'codecs' => 'PCMU,PCMA,G722',
                 'video_codecs' => 'H264',
-                'codec_choices' => 'PCMU,PCMA,G722',
+                'codec_choices' => 'PCMU,PCMA,G722,opus',
                 'video_codec_choices' => 'H264',
             ]),
             'mitel_mivoice_business' => array_merge($cloudplay, [
@@ -437,7 +438,7 @@ class TalkPhoneSettings
                 'voicemail_number' => '',
                 'codecs' => 'PCMU,PCMA,G722',
                 'video_codecs' => 'H264',
-                'codec_choices' => 'PCMU,PCMA,G722',
+                'codec_choices' => 'PCMU,PCMA,G722,opus',
                 'video_codec_choices' => 'H264',
             ]),
             'other_sip' => array_merge($cloudplay, [
