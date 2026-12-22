@@ -21,6 +21,7 @@ use App\Services\Provisioning\TalkPhoneProvisionException;
 use App\Services\Provisioning\TalkPhoneProvisionService;
 use App\Services\Provisioning\TalkPhoneSettings;
 use App\Services\RingotelApiService;
+use App\Services\TalkPhoneSoftkeyTemplateService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -73,6 +74,9 @@ class AppsController extends Controller
                     'per_page_options' => fspbx_pagination_options(),
                 ],
                 'mobileAppProvider' => get_mobile_app_provider() ?: 'cloudplay',
+                'permissions' => [
+                    'talkphone_softkey_templates' => userCheckPermission('talkphone_softkey_template_view'),
+                ],
                 'routes' => [
                     'current_page' => route('apps.index'),
                     'update_provider' => route('apps.provider.update'),
@@ -101,6 +105,8 @@ class AppsController extends Controller
                     'update_talkphone_settings' => route('apps.talkphone.settings.update'),
                     'get_talkphone_profiles' => route('apps.talkphone.profiles.get'),
                     'update_talkphone_profile' => route('apps.talkphone.profiles.update'),
+                    'talkphone_softkey_templates' => route('talkphone-softkey-templates.index'),
+                    'talkphone_softkey_template_options' => route('talkphone-softkey-templates.options'),
                 ],
             ]
         );
@@ -2609,6 +2615,7 @@ class AppsController extends Controller
                 'pbx_type' => (string) ($stored['talkphone_pbx_type'] ?? ''),
             ],
             'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
+            'softkey_templates' => app(TalkPhoneSoftkeyTemplateService::class)->options($data['domain_uuid']),
         ]);
     }
 
@@ -2702,6 +2709,7 @@ class AppsController extends Controller
             'messages' => ['success' => [$message]],
             'settings' => ['pbx_type' => $type],
             'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
+            'softkey_templates' => app(TalkPhoneSoftkeyTemplateService::class)->options($data['domain_uuid']),
         ]);
     }
 
@@ -2763,6 +2771,9 @@ class AppsController extends Controller
                 continue;
             }
             $settings[$key] = $value;
+        }
+        if (trim((string) ($settings['softkey_template_uuid'] ?? '')) !== '') {
+            unset($settings['softkeys']);
         }
         $user->settings = $settings;
         $user->save();
@@ -2931,6 +2942,7 @@ class AppsController extends Controller
                 'pbx_type' => (string) ($stored['talkphone_pbx_type'] ?? ''),
             ],
             'profiles' => TalkPhoneSettings::effectiveProfiles($stored),
+            'softkey_templates' => app(TalkPhoneSoftkeyTemplateService::class)->options((string) $user->domain_uuid),
             'summary' => $payload,
         ];
     }

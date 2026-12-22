@@ -6,6 +6,9 @@ use App\Models\DefaultSettings;
 use App\Models\Domain;
 use App\Models\DomainSettings;
 use App\Models\MobileAppUsers;
+use App\Models\TalkPhoneSoftkeyTemplate;
+use App\Models\TalkPhoneSoftkeyTemplateKey;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Resolves TalkPhone account options.
@@ -22,6 +25,45 @@ class TalkPhoneSettings
     public const DEFAULT_CODECS = ['opus', 'G722', 'PCMU', 'PCMA'];
 
     public const DEFAULT_VIDEO_CODECS = ['VP8', 'H264'];
+
+    /**
+     * Softkey types understood by TalkPhone. Older aliases are normalized in
+     * self::normalizeSoftkeys().
+     */
+    public const SOFTKEY_TYPES = [
+        'dial',
+        'blf',
+        'park',
+        'feature',
+        'voicemail',
+        'dnd',
+        'redial',
+        'hold',
+        'transfer',
+        'mute',
+        'hangup',
+        'dtmf',
+    ];
+
+    /** Types that may leave the value blank; the phone runs the action itself. */
+    public const SOFTKEY_VALUE_OPTIONAL_TYPES = [
+        'voicemail',
+        'dnd',
+        'redial',
+        'hold',
+        'mute',
+        'hangup',
+    ];
+
+    /** Default labels for value-optional action keys. */
+    public const SOFTKEY_ACTION_LABELS = [
+        'voicemail' => 'Voicemail',
+        'dnd' => 'DND',
+        'redial' => 'Redial',
+        'hold' => 'Hold',
+        'mute' => 'Mute',
+        'hangup' => 'Hang up',
+    ];
 
     private static ?array $profileCache = null;
 
@@ -41,6 +83,9 @@ class TalkPhoneSettings
         'allow_bad_certificate',
         'register_expires',
         'softkeys',
+        'softkey_template_uuid',
+        'park_code_prefix',
+        'park_blf_prefix',
     ];
 
     private const CODEC_ALIASES = [
@@ -84,7 +129,7 @@ class TalkPhoneSettings
      *     softkeys: list<array{label: string, value: string, type: string}>
      * }
      */
-    public static function resolve(array $device, array $domain): array
+    public static function resolve(array $device, array $domain, ?string $domainUuid = null, ?callable $templateLookup = null): array
     {
         $pbxType = self::pbxType(self::pick($device, 'pbx_type', $domain));
         $profile = self::profile($pbxType);
@@ -102,7 +147,9 @@ class TalkPhoneSettings
         $allowBad = self::pick($device, 'allow_bad_certificate', $scoped);
         $expires = self::pick($device, 'register_expires', $scoped);
         $server = self::pick($device, 'server', $scoped);
-        $softkeys = self::softkeys(self::pick($device, 'softkeys', $scoped));
+        $softkeys = self::resolveSoftkeys($device, $scoped, $profile, $domainUuid, $templateLookup);
+        $parkDial = self::pick($device, 'park_code_prefix', $scoped);
+        $parkBlf = self::pick($device, 'park_blf_prefix', $scoped);
 
         return [
             'pbxType' => $pbxType,
@@ -122,7 +169,113 @@ class TalkPhoneSettings
             'allowBadCertificate' => $allowBad['set'] ? self::truthy($allowBad['value']) : self::truthy($profile['allow_bad_certificate']),
             'registerExpires' => self::expires($expires, (int) $profile['register_expires']),
             'softkeys' => $softkeys,
+            'parkDialPrefix' => $parkDial['set'] ? trim((string) $parkDial['value']) : (string) ($profile['park_code_prefix'] ?? ''),
+            'parkBlfPrefix' => $parkBlf['set'] ? trim((string) $parkBlf['value']) : (string) ($profile['park_blf_prefix'] ?? ''),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $device
+     * @param  array<string, mixed>  $scoped
+     * @param  array<string, string>  $profile
+     * @return list<array{label: string, value: string, type: string}>
+     */
+    private static function resolveSoftkeys(
+        array $device,
+        array $scoped,
+        array $profile,
+        ?string $domainUuid,
+        ?callable $templateLookup
+    ): array {
+        $deviceTemplate = self::pickDevice($device, 'softkey_template_uuid');
+        if ($deviceTemplate['set']) {
+            $keys = self::lookupTemplateKeys((string) $deviceTemplate['value'], $domainUuid, $templateLookup);
+            if ($keys !== null) {
+                return $keys;
+            }
+        }
+        $deviceRaw = self::pickDevice($device, 'softkeys');
+        if ($deviceRaw['set']) {
+            return self::softkeys($deviceRaw);
+        }
+        $domainTemplate = self::pickDomain($scoped, 'softkey_template_uuid');
+        if ($domainTemplate['set']) {
+            $keys = self::lookupTemplateKeys((string) $domainTemplate['value'], $domainUuid, $templateLookup);
+            if ($keys !== null) {
+                return $keys;
+            }
+        }
+        $domainRaw = self::pickDomain($scoped, 'softkeys');
+        if ($domainRaw['set']) {
+            return self::softkeys($domainRaw);
+        }
+
+        return self::softkeys(['set' => true, 'value' => $profile['softkeys'] ?? '[]']);
+    }
+
+    /**
+     * @return list<array{label: string, value: string, type: string}>|null
+     */
+    private static function lookupTemplateKeys(string $uuid, ?string $domainUuid, ?callable $templateLookup = null): ?array
+    {
+        $uuid = trim($uuid);
+        if ($uuid === '') {
+            return null;
+        }
+        if ($templateLookup !== null) {
+            $keys = $templateLookup($uuid);
+            if (is_array($keys)) {
+                return self::normalizeSoftkeyList($keys);
+            }
+
+            return null;
+        }
+
+        return self::templateKeys($uuid, $domainUuid);
+    }
+
+    /**
+     * Enabled template keys for a tenant, or null when the template is missing.
+     *
+     * @return list<array{label: string, value: string, type: string}>|null
+     */
+    public static function templateKeys(string $uuid, ?string $domainUuid): ?array
+    {
+        $uuid = trim($uuid);
+        $domainUuid = trim((string) $domainUuid);
+        if ($uuid === '' || $domainUuid === '') {
+            return null;
+        }
+        if (! function_exists('app') || ! app()->bound('db')) {
+            return null;
+        }
+
+        try {
+            $template = TalkPhoneSoftkeyTemplate::query()
+                ->where('talkphone_softkey_template_uuid', $uuid)
+                ->where('domain_uuid', $domainUuid)
+                ->where('enabled', 'true')
+                ->first();
+            if (! $template) {
+                return null;
+            }
+            $rows = TalkPhoneSoftkeyTemplateKey::query()
+                ->where('talkphone_softkey_template_uuid', $uuid)
+                ->orderBy('key_index')
+                ->get(['key_label', 'key_value', 'key_type']);
+            $raw = [];
+            foreach ($rows as $row) {
+                $raw[] = [
+                    'label' => $row->key_label,
+                    'value' => $row->key_value,
+                    'type' => $row->key_type,
+                ];
+            }
+
+            return self::normalizeSoftkeyList($raw);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -159,6 +312,8 @@ class TalkPhoneSettings
             'allowBadCertificate' => $settings['allowBadCertificate'],
             'registerExpires' => $settings['registerExpires'],
             'softkeys' => $settings['softkeys'],
+            'parkDialPrefix' => $settings['parkDialPrefix'] ?? '',
+            'parkBlfPrefix' => $settings['parkBlfPrefix'] ?? '',
         ];
     }
 
@@ -221,6 +376,19 @@ class TalkPhoneSettings
      */
     private static function pick(array $device, string $key, array $domain): array
     {
+        $own = self::pickDevice($device, $key);
+        if ($own['set']) {
+            return $own;
+        }
+
+        return self::pickDomain($domain, $key);
+    }
+
+    /**
+     * @return array{set: bool, value: mixed}
+     */
+    private static function pickDevice(array $device, string $key): array
+    {
         foreach ([$key, 'talkphone_'.$key] as $candidate) {
             if (! array_key_exists($candidate, $device)) {
                 continue;
@@ -231,6 +399,15 @@ class TalkPhoneSettings
 
             return ['set' => true, 'value' => $device[$candidate]];
         }
+
+        return ['set' => false, 'value' => null];
+    }
+
+    /**
+     * @return array{set: bool, value: mixed}
+     */
+    private static function pickDomain(array $domain, string $key): array
+    {
         $prefixed = 'talkphone_'.$key;
         if (array_key_exists($prefixed, $domain) && ($key === 'voicemail_number' || ! self::blank($domain[$prefixed]))) {
             return ['set' => true, 'value' => $domain[$prefixed]];
@@ -322,6 +499,8 @@ class TalkPhoneSettings
             $video = implode(',', $videoList);
         }
 
+        $softkeyTemplate = trim((string) ($input['softkey_template_uuid'] ?? ''));
+
         return [
             'transport' => $transport,
             'port' => $port,
@@ -347,12 +526,21 @@ class TalkPhoneSettings
             'video_codecs' => $video,
             'allow_bad_certificate' => self::truthy($input['allow_bad_certificate'] ?? $fallback['allow_bad_certificate']) ? 'true' : 'false',
             'register_expires' => $expires,
-            'softkeys' => self::encodeSoftkeys(self::softkeys([
-                'set' => true,
-                'value' => array_key_exists('softkeys', $input)
-                    ? $input['softkeys']
-                    : ($fallback['softkeys'] ?? '[]'),
-            ])),
+            'softkeys' => $softkeyTemplate !== ''
+                ? '[]'
+                : self::encodeSoftkeys(self::softkeys([
+                    'set' => true,
+                    'value' => array_key_exists('softkeys', $input)
+                        ? $input['softkeys']
+                        : ($fallback['softkeys'] ?? '[]'),
+                ])),
+            'softkey_template_uuid' => $softkeyTemplate,
+            'park_code_prefix' => array_key_exists('park_code_prefix', $input)
+                ? mb_substr(trim((string) $input['park_code_prefix']), 0, 10)
+                : (string) ($fallback['park_code_prefix'] ?? ''),
+            'park_blf_prefix' => array_key_exists('park_blf_prefix', $input)
+                ? mb_substr(trim((string) $input['park_blf_prefix']), 0, 20)
+                : (string) ($fallback['park_blf_prefix'] ?? ''),
             'server' => self::cleanServer(array_key_exists('server', $input)
                 ? (string) $input['server']
                 : (string) ($fallback['server'] ?? '')),
@@ -409,12 +597,17 @@ class TalkPhoneSettings
             'allow_bad_certificate' => 'false',
             'register_expires' => '600',
             'softkeys' => '[]',
+            'softkey_template_uuid' => '',
+            'park_code_prefix' => '*',
+            'park_blf_prefix' => 'park+*',
         ];
 
         return [
             self::DEFAULT_PBX_TYPE => $cloudplay,
             'mitel_mx_one' => array_merge($cloudplay, [
                 'label' => 'Mitel MiVoice MX-ONE',
+                'park_code_prefix' => '',
+                'park_blf_prefix' => '',
                 'transport' => 'UDP',
                 'port' => '5060',
                 'media_transport' => 'RTP',
@@ -429,6 +622,8 @@ class TalkPhoneSettings
             ]),
             'mitel_mivoice_business' => array_merge($cloudplay, [
                 'label' => 'Mitel MiVoice Business',
+                'park_code_prefix' => '',
+                'park_blf_prefix' => '',
                 'transport' => 'UDP',
                 'port' => '5060',
                 'media_transport' => 'RTP',
@@ -443,6 +638,8 @@ class TalkPhoneSettings
             ]),
             'other_sip' => array_merge($cloudplay, [
                 'label' => 'Other SIP Server',
+                'park_code_prefix' => '',
+                'park_blf_prefix' => '',
                 'dnd_mode' => 'local',
             ]),
         ];
@@ -691,6 +888,7 @@ class TalkPhoneSettings
 
     public static function applyPushedSettings(array $settings, array $values, array $keys): array
     {
+        $template = null;
         foreach ($keys as $key) {
             if (! in_array($key, self::DEVICE_KEYS, true)) {
                 continue;
@@ -698,10 +896,25 @@ class TalkPhoneSettings
             $value = trim((string) ($values[$key] ?? ''));
             if ($key !== 'voicemail_number' && $value === '') {
                 unset($settings[$key]);
+                if ($key === 'softkey_template_uuid') {
+                    $template = '';
+                }
 
                 continue;
             }
             $settings[$key] = $value;
+            if ($key === 'softkey_template_uuid') {
+                $template = $value;
+            }
+        }
+        if ($template !== null) {
+            if ($template !== '') {
+                unset($settings['softkeys']);
+            } elseif (! in_array('softkeys', $keys, true)) {
+                unset($settings['softkeys']);
+            }
+        } elseif (in_array('softkeys', $keys, true)) {
+            unset($settings['softkey_template_uuid']);
         }
 
         return $settings;
@@ -1098,15 +1311,17 @@ class TalkPhoneSettings
     /**
      * @return list<array{label: string, value: string, type: string}>
      */
-    private static function softkeys(array $picked): array
+    /**
+     * @return list<array{label: string, value: string, type: string}>
+     */
+    public static function normalizeSoftkeyList(mixed $raw): array
     {
-        if (! $picked['set']) {
-            return [];
-        }
-
-        $raw = $picked['value'];
         if (is_string($raw)) {
-            $decoded = json_decode($raw, true);
+            $trimmed = trim($raw);
+            if ($trimmed === '') {
+                return [];
+            }
+            $decoded = json_decode($trimmed, true);
             $raw = is_array($decoded) ? $decoded : [];
         }
         if (! is_array($raw)) {
@@ -1115,32 +1330,111 @@ class TalkPhoneSettings
 
         $keys = [];
         foreach ($raw as $item) {
-            if (! is_array($item)) {
+            $key = self::normalizeSoftkeyItem($item);
+            if ($key === null) {
                 continue;
             }
-            $value = trim((string) ($item['value'] ?? $item['number'] ?? $item['target'] ?? ''));
-            if ($value === '') {
-                continue;
-            }
-            $value = mb_substr($value, 0, 80);
-            $label = trim((string) ($item['label'] ?? ''));
-            if ($label === '') {
-                $label = $value;
-            }
-            $label = mb_substr($label, 0, 40);
-            $type = strtolower((string) preg_replace('/[\s_-]+/', '', (string) ($item['type'] ?? 'dial')));
-            $type = in_array($type, ['blf', 'presence', 'monitor'], true) ? 'blf' : 'dial';
-            $keys[] = [
-                'label' => $label,
-                'value' => $value,
-                'type' => $type,
-            ];
+            $keys[] = $key;
             if (count($keys) >= 32) {
                 break;
             }
         }
 
         return $keys;
+    }
+
+    /**
+     * @return array{label: string, value: string, type: string}|null
+     */
+    public static function normalizeSoftkeyItem(mixed $item): ?array
+    {
+        if (! is_array($item)) {
+            return null;
+        }
+        $type = self::normalizeSoftkeyType((string) ($item['type'] ?? $item['key_type'] ?? 'dial'));
+        $value = trim((string) ($item['value'] ?? $item['number'] ?? $item['target'] ?? $item['key_value'] ?? ''));
+        if ($type === 'park') {
+            $value = self::parkSlotDigits($value) ?? $value;
+        }
+        if ($value === '' && ! in_array($type, self::SOFTKEY_VALUE_OPTIONAL_TYPES, true)) {
+            return null;
+        }
+        $value = mb_substr($value, 0, 80);
+        $label = trim((string) ($item['label'] ?? $item['key_label'] ?? ''));
+        if ($label === '') {
+            $label = $value !== ''
+                ? $value
+                : (self::SOFTKEY_ACTION_LABELS[$type] ?? ucfirst($type));
+        }
+
+        return [
+            'label' => mb_substr($label, 0, 40),
+            'value' => $value,
+            'type' => $type,
+        ];
+    }
+
+    /// Bare slot digits from a park value ('*5901', 'sip:*5901@pbx',
+    /// 'park+*5901@pbx'), or null when no 3-6 digit slot is present.
+    public static function parkSlotDigits(string $raw): ?string
+    {
+        $value = trim($raw);
+        $lt = strpos($value, '<');
+        $gt = strpos($value, '>');
+        if ($lt !== false && $gt !== false && $gt > $lt) {
+            $value = substr($value, $lt + 1, $gt - $lt - 1);
+        }
+        $value = strtolower($value);
+        if (str_starts_with($value, 'sips:')) {
+            $value = substr($value, 5);
+        } elseif (str_starts_with($value, 'sip:')) {
+            $value = substr($value, 4);
+        }
+        $at = strpos($value, '@');
+        if ($at !== false) {
+            $value = substr($value, 0, $at);
+        }
+        if (str_starts_with($value, 'park+')) {
+            $value = substr($value, 5);
+        }
+        if (str_starts_with($value, '*')) {
+            $value = substr($value, 1);
+        }
+
+        return preg_match('/^\d{3,6}$/', $value) === 1 ? $value : null;
+    }
+
+    public static function normalizeSoftkeyType(string $raw): string
+    {
+        $normalized = strtolower((string) preg_replace('/[\s_-]+/', '', $raw));
+
+        return match ($normalized) {
+            'blf', 'presence', 'monitor', 'blfkey', 'busylamp' => 'blf',
+            'park', 'parkcall', 'valetpark' => 'park',
+            'retrieve', 'retrievepark', 'pickup', 'parkretrieve' => 'park',
+            'feature', 'featurecode', 'star', 'code' => 'feature',
+            'voicemail', 'vm', 'mailbox', 'checkvoicemail' => 'voicemail',
+            'dnd', 'donotdisturb' => 'dnd',
+            'redial', 'lastnumber', 'lastnumberredial' => 'redial',
+            'hold', 'holdcall' => 'hold',
+            'transfer', 'blindtransfer', 'xfer' => 'transfer',
+            'mute', 'mutecall' => 'mute',
+            'hangup', 'endcall', 'release' => 'hangup',
+            'dtmf', 'tone', 'tones', 'senddtmf' => 'dtmf',
+            default => 'dial',
+        };
+    }
+
+    /**
+     * @return list<array{label: string, value: string, type: string}>
+     */
+    private static function softkeys(array $picked): array
+    {
+        if (! $picked['set']) {
+            return [];
+        }
+
+        return self::normalizeSoftkeyList($picked['value']);
     }
 
     /**

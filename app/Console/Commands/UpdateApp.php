@@ -156,6 +156,7 @@ use App\Console\Commands\Updates\Update298;
 use App\Console\Commands\Updates\Update299;
 use App\Console\Commands\Updates\Update300;
 use App\Console\Commands\Updates\Update301;
+use App\Console\Commands\Updates\Update302;
 use App\Console\Commands\Updates\Update0917;
 use App\Console\Commands\Updates\Update0918;
 use App\Console\Commands\Updates\Update0924;
@@ -410,6 +411,7 @@ class UpdateApp extends Command
             '2.2.5' => Update299::class,
             '2.3.0' => Update300::class,
             '2.3.0.1' => Update301::class,
+            '2.3.0.2' => Update302::class,
             // Add more versions as needed
         ];
 

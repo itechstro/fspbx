@@ -6,6 +6,10 @@
             <template #title>Mobile Apps</template>
 
             <template #action>
+                <a v-if="permissions?.talkphone_softkey_templates" :href="routes.talkphone_softkey_templates"
+                    class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
+                    Softkey templates
+                </a>
                 <button type="button" @click.prevent="openTalkPhonePbxProfiles()"
                     class="rounded-md bg-white px-2.5 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 hover:bg-gray-50">
                     TalkPhone PBX types
@@ -299,10 +303,20 @@
                         <div class="min-w-0 flex-1">
                             <TalkPhoneSoftkeysEditor
                                 :model-value="talkphoneForm.softkeys"
-                                hint="Tick the box to copy these keys onto existing extensions for this PBX type. A new extension uses this list until it sets its own. Any key shows the Softkeys panel first on the phone."
-                                @update:model-value="talkphoneForm.softkeys = $event" />
+                                hint="Choose a tenant template or edit custom keys. Tick the box to copy the selected keys or template onto existing extensions for this PBX type. Any key shows the Softkeys panel first on the phone."
+                                :templates="talkphoneSoftkeyTemplates"
+                                :template-uuid="talkphoneForm.softkey_template_uuid"
+                                :park-available="!!talkphoneForm.park_code_prefix"
+                                :manage-url="routes.talkphone_softkey_templates"
+                                show-template-select
+                                @update:model-value="talkphoneForm.softkeys = $event"
+                                @update:template-uuid="talkphoneForm.softkey_template_uuid = $event">
+                                <template #template-action>
+                                    <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.softkey_template_uuid" class="mt-5 shrink-0" />
+                                </template>
+                            </TalkPhoneSoftkeysEditor>
                         </div>
-                        <input type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.softkeys" class="mt-1 shrink-0" />
+                        <input v-if="!talkphoneForm.softkey_template_uuid" type="checkbox" title="Copy to existing extensions" v-model="talkphonePush.softkeys" class="mt-1 shrink-0" />
                     </div>
                 </section>
                 <div class="flex justify-end gap-3">
@@ -457,6 +471,20 @@
                                 <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.dnd_mode" class="shrink-0" />
                             </div>
                         </div>
+                        <div>
+                            <span class="text-sm">Park dial prefix</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.park_code_prefix" class="block min-w-0 flex-1 rounded-md border-gray-300" placeholder="* (blank disables park)" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.park_code_prefix" class="shrink-0" />
+                            </div>
+                        </div>
+                        <div>
+                            <span class="text-sm">Park BLF prefix</span>
+                            <div class="mt-1 flex items-center gap-2">
+                                <input v-model="pbxProfileForm.park_blf_prefix" class="block min-w-0 flex-1 rounded-md border-gray-300" placeholder="park+* (blank disables lamp)" />
+                                <input type="checkbox" title="Copy to all tenants and extensions" v-model="pbxPush.park_blf_prefix" class="shrink-0" />
+                            </div>
+                        </div>
                         <div v-if="pbxProfileServerDnd" class="grid grid-cols-1 gap-4 sm:col-span-2 sm:grid-cols-2">
                             <div>
                                 <span class="text-sm">DND on code</span>
@@ -532,6 +560,7 @@ const props = defineProps({
     routes: Object,
     pagination: Object,
     mobileAppProvider: String,
+    permissions: Object,
 });
 
 const loading = ref(false);
@@ -562,6 +591,9 @@ const emptyTalkPhoneForm = () => ({
     allow_bad_certificate: false,
     register_expires: '',
     softkeys: [],
+    softkey_template_uuid: '',
+    park_code_prefix: '*',
+    park_blf_prefix: 'park+*',
 });
 const emptyTalkphonePush = () => ({
     pbx_type: false,
@@ -579,6 +611,9 @@ const emptyTalkphonePush = () => ({
     dnd_on: false,
     dnd_off: false,
     softkeys: false,
+    softkey_template_uuid: false,
+    park_code_prefix: false,
+    park_blf_prefix: false,
 });
 const talkphoneForm = ref(emptyTalkPhoneForm());
 const tenantProfileDrafts = ref({});
@@ -603,13 +638,17 @@ const cloudplayTalkProfile = {
     allow_bad_certificate: 'false',
     register_expires: '600',
     softkeys: '[]',
+    softkey_template_uuid: '',
+    park_code_prefix: '*',
+    park_blf_prefix: 'park+*',
 };
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
-    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', park_code_prefix: '', park_blf_prefix: '', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', park_code_prefix: '', park_blf_prefix: '', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local', park_code_prefix: '', park_blf_prefix: '' },
 });
+const talkphoneSoftkeyTemplates = ref([]);
 const talkphoneActiveProfile = computed(() => talkphoneProfiles.value[talkphoneForm.value.pbx_type] || talkphoneProfiles.value.cloudplay_talk);
 const talkphoneApplying = ref(false);
 const talkphoneCanonicalDndMode = (value) => {
@@ -640,6 +679,8 @@ const applyPbxProfile = (type) => {
         video_codecs: profile.video_codecs || '',
         allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(profile.allow_bad_certificate).toLowerCase()),
         register_expires: profile.register_expires || '',
+        park_code_prefix: profile.park_code_prefix ?? '',
+        park_blf_prefix: profile.park_blf_prefix ?? '',
     };
     syncTalkphoneCodecRows(pbxProfileForm.value);
     pbxPush.value = emptyTalkphonePush();
@@ -784,6 +825,9 @@ const tenantFormFromProfile = (type, profile) => ({
     allow_bad_certificate: ['1', 'true', 'yes', 'on'].includes(String(profile.allow_bad_certificate).toLowerCase()),
     register_expires: profile.register_expires || '',
     softkeys: parseTalkPhoneSoftkeys(profile.softkeys),
+    softkey_template_uuid: profile.softkey_template_uuid || '',
+    park_code_prefix: profile.park_code_prefix ?? '',
+    park_blf_prefix: profile.park_blf_prefix ?? '',
 });
 const showTenantPbxType = (type) => {
     const profile = tenantProfileDrafts.value[type] || talkphoneProfiles.value[type] || talkphoneProfiles.value.cloudplay_talk;
@@ -1082,6 +1126,7 @@ const openTalkPhoneSettings = (row) => {
     axios.post(props.routes.get_talkphone_settings, { domain_uuid: row.domain_uuid })
         .then((response) => {
             const saved = response.data.settings || {};
+            talkphoneSoftkeyTemplates.value = response.data.softkey_templates || [];
             if (response.data.profiles) {
                 talkphoneProfiles.value = response.data.profiles;
             }
@@ -1126,6 +1171,7 @@ const saveTalkPhoneTenantSettings = () => {
         profiles,
     })
         .then((response) => {
+            talkphoneSoftkeyTemplates.value = response.data.softkey_templates || talkphoneSoftkeyTemplates.value;
             showNotification('success', response.data.messages);
             handleSearchButtonClick();
             handleModalClose();

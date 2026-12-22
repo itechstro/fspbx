@@ -121,6 +121,8 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame(['VP8', 'H264'], $payload['videoCodecs']);
         $this->assertSame('0a65297198ba', $payload['mac']);
         $this->assertSame([], $payload['softkeys']);
+        $this->assertSame('*', $payload['parkDialPrefix']);
+        $this->assertSame('park+*', $payload['parkBlfPrefix']);
     }
 
     public function test_softkeys_use_the_extension_list_or_the_tenant_profile(): void
@@ -270,6 +272,8 @@ class TalkPhoneSettingsTest extends TestCase
             $this->assertSame('RTP', $settings['mediaTransport']);
             $this->assertSame(['PCMU', 'PCMA', 'G722'], $settings['codecs']);
             $this->assertSame(['H264'], $settings['videoCodecs']);
+            $this->assertSame('', $settings['parkDialPrefix']);
+            $this->assertSame('', $settings['parkBlfPrefix']);
             $this->assertSame('serverCode', $settings['dndMode']);
             $this->assertSame('', $settings['voicemailNumber']);
             $this->assertSame('PCMU,PCMA,G722,opus', TalkPhoneSettings::profile($type)['codec_choices']);
@@ -458,4 +462,133 @@ class TalkPhoneSettingsTest extends TestCase
         $this->assertSame('WSS', $settings['transport']);
         $this->assertSame(5061, $settings['port']);
     }
+    public function test_expanded_softkey_types_aliases_and_action_labels(): void
+    {
+        $settings = TalkPhoneSettings::resolve([
+            'softkeys' => json_encode([
+                ['label' => 'Park 1', 'value' => '*5901', 'type' => 'park'],
+                ['label' => '', 'value' => '*5901', 'type' => 'retrieve'],
+                ['label' => '', 'value' => '', 'type' => 'voicemail'],
+                ['label' => '', 'value' => '', 'type' => 'do not disturb'],
+                ['label' => 'Redial', 'value' => '', 'type' => 'last-number'],
+                ['label' => 'Hold', 'value' => '', 'type' => 'hold'],
+                ['label' => 'Mute', 'value' => '', 'type' => 'mute'],
+                ['label' => '', 'value' => '', 'type' => 'hang up'],
+                ['label' => 'Pickup', 'value' => '*8', 'type' => 'feature'],
+                ['label' => 'Transfer', 'value' => '200', 'type' => 'xfer'],
+                ['label' => 'DTMF', 'value' => '1', 'type' => 'tone'],
+                ['label' => 'Drop me', 'value' => '', 'type' => 'dial'],
+                ['label' => 'Presence', 'value' => 'sip:300@pbx', 'type' => 'presence'],
+                ['label' => 'Unknown', 'value' => '400', 'type' => 'something else'],
+            ]),
+        ], []);
+
+        $this->assertSame([
+            ['label' => 'Park 1', 'value' => '5901', 'type' => 'park'],
+            ['label' => '5901', 'value' => '5901', 'type' => 'park'],
+            ['label' => 'Voicemail', 'value' => '', 'type' => 'voicemail'],
+            ['label' => 'DND', 'value' => '', 'type' => 'dnd'],
+            ['label' => 'Redial', 'value' => '', 'type' => 'redial'],
+            ['label' => 'Hold', 'value' => '', 'type' => 'hold'],
+            ['label' => 'Mute', 'value' => '', 'type' => 'mute'],
+            ['label' => 'Hang up', 'value' => '', 'type' => 'hangup'],
+            ['label' => 'Pickup', 'value' => '*8', 'type' => 'feature'],
+            ['label' => 'Transfer', 'value' => '200', 'type' => 'transfer'],
+            ['label' => 'DTMF', 'value' => '1', 'type' => 'dtmf'],
+            ['label' => 'Presence', 'value' => 'sip:300@pbx', 'type' => 'blf'],
+            ['label' => 'Unknown', 'value' => '400', 'type' => 'dial'],
+        ], $settings['softkeys']);
+    }
+
+    public function test_softkey_limits_and_clipping_are_preserved(): void
+    {
+        $items = [];
+        for ($i = 1; $i <= 40; $i++) {
+            $items[] = ['label' => str_repeat('a', 60), 'value' => str_repeat('9', 100).$i, 'type' => 'dial'];
+        }
+        $keys = TalkPhoneSettings::normalizeSoftkeyList($items);
+
+        $this->assertCount(32, $keys);
+        $this->assertSame(40, mb_strlen($keys[0]['label']));
+        $this->assertSame(80, mb_strlen($keys[0]['value']));
+    }
+
+    public function test_templates_are_resolved_with_extension_over_tenant_precedence(): void
+    {
+        $template = [
+            ['label' => 'Park 1', 'value' => '5901', 'type' => 'park'],
+            ['label' => 'VM', 'value' => '', 'type' => 'voicemail'],
+        ];
+        $lookup = function (string $uuid) use ($template) {
+            return $uuid === 'tenant-template' || $uuid === 'extension-template'
+                ? $template
+                : null;
+        };
+        $domain = [
+            'talkphone_pbx_type' => 'cloudplay_talk',
+            'talkphone_profile_cloudplay_talk' => json_encode([
+                'softkey_template_uuid' => 'tenant-template',
+                'softkeys' => '[]',
+            ]),
+        ];
+
+        $fromTenant = TalkPhoneSettings::resolve([], $domain, 'tenant', $lookup);
+        $this->assertSame($template, $fromTenant['softkeys']);
+
+        $fromOwnTemplate = TalkPhoneSettings::resolve([
+            'softkey_template_uuid' => 'extension-template',
+            'softkeys' => '[{"label":"Own","value":"100","type":"dial"}]',
+        ], $domain, 'tenant', $lookup);
+        $this->assertSame($template, $fromOwnTemplate['softkeys']);
+
+        $fromOwnRaw = TalkPhoneSettings::resolve([
+            'softkeys' => '[{"label":"Own","value":"100","type":"dial"}]',
+        ], $domain, 'tenant', $lookup);
+        $this->assertSame([
+            ['label' => 'Own', 'value' => '100', 'type' => 'dial'],
+        ], $fromOwnRaw['softkeys']);
+
+        $missingOwnTemplate = TalkPhoneSettings::resolve([
+            'softkey_template_uuid' => 'gone',
+        ], $domain, 'tenant', $lookup);
+        $this->assertSame($template, $missingOwnTemplate['softkeys']);
+
+        $missingTenantTemplate = TalkPhoneSettings::resolve([], [
+            'talkphone_pbx_type' => 'cloudplay_talk',
+            'talkphone_profile_cloudplay_talk' => json_encode([
+                'softkey_template_uuid' => 'gone',
+                'softkeys' => '[{"label":"Fallback","value":"101","type":"dial"}]',
+            ]),
+        ], 'tenant', $lookup);
+        $this->assertSame([
+            ['label' => 'Fallback', 'value' => '101', 'type' => 'dial'],
+        ], $missingTenantTemplate['softkeys']);
+    }
+
+    public function test_profile_template_selection_clears_raw_softkeys_and_push_removes_stale_raw(): void
+    {
+        $normalized = TalkPhoneSettings::normalizeProfile([
+            'softkey_template_uuid' => 'abc',
+            'softkeys' => [['label' => 'Old', 'value' => '100', 'type' => 'dial']],
+        ], TalkPhoneSettings::builtinProfiles()['cloudplay_talk']);
+
+        $this->assertSame('abc', $normalized['softkey_template_uuid']);
+        $this->assertSame('[]', $normalized['softkeys']);
+
+        $pushed = TalkPhoneSettings::applyPushedSettings([
+            'softkey_template_uuid' => 'old',
+            'softkeys' => '[{"label":"Old","value":"100","type":"dial"}]',
+            'custom' => 'keep',
+        ], ['softkey_template_uuid' => 'new'], ['softkey_template_uuid']);
+        $this->assertSame('new', $pushed['softkey_template_uuid']);
+        $this->assertArrayNotHasKey('softkeys', $pushed);
+        $this->assertSame('keep', $pushed['custom']);
+
+        $rawPush = TalkPhoneSettings::applyPushedSettings([
+            'softkey_template_uuid' => 'old',
+        ], ['softkeys' => '[]'], ['softkeys']);
+        $this->assertSame('[]', $rawPush['softkeys']);
+        $this->assertArrayNotHasKey('softkey_template_uuid', $rawPush);
+    }
+
 }

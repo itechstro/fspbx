@@ -1769,8 +1769,14 @@
                                                             <section class="border-t border-gray-200 pt-4">
                                                                 <TalkPhoneSoftkeysEditor
                                                                     :model-value="talkphoneSettings.softkeys"
-                                                                    :hint="$t('The phone shows this panel first when any key is set. Leave it matching the tenant value to inherit those keys. Clear every key to hide the panel on this extension.')"
-                                                                    @update:model-value="talkphoneSettings.softkeys = $event" />
+                                                                    :templates="talkphoneSoftkeyTemplates"
+                                                                    :template-uuid="talkphoneSettings.softkey_template_uuid"
+                                                                    :park-available="!!talkphoneSettings.park_code_prefix"
+                                                                    :manage-url="props.options?.routes?.talkphone_softkey_templates || '/talkphone-softkey-templates'"
+                                                                    show-template-select
+                                                                    :hint="$t('The phone shows this panel first when any key is set. Leave it matching the tenant value to inherit those keys. Choose Custom softkeys to clear every key and hide the panel on this extension.')"
+                                                                    @update:model-value="talkphoneSettings.softkeys = $event"
+                                                                    @update:template-uuid="talkphoneSettings.softkey_template_uuid = $event" />
                                                             </section>
                                                         </div>
                                                         <button type="button" class="mt-3 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white"
@@ -2394,6 +2400,9 @@ const talkphoneSettings = ref({
     allow_bad_certificate: false,
     register_expires: '',
     softkeys: [],
+    softkey_template_uuid: '',
+    park_code_prefix: '',
+    park_blf_prefix: '',
 })
 const talkphoneDefaults = ref({})
 const talkphoneSettingsLoaded = ref(false)
@@ -2418,13 +2427,17 @@ const cloudplayTalkProfile = {
     allow_bad_certificate: 'false',
     register_expires: '600',
     softkeys: '[]',
+    softkey_template_uuid: '',
+    park_code_prefix: '*',
+    park_blf_prefix: 'park+*',
 }
 const talkphoneProfiles = ref({
     cloudplay_talk: cloudplayTalkProfile,
-    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
-    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
-    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local' },
+    mitel_mx_one: { ...cloudplayTalkProfile, label: 'Mitel MiVoice MX-ONE', park_code_prefix: '', park_blf_prefix: '', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*27#', dnd_off: '#27#', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    mitel_mivoice_business: { ...cloudplayTalkProfile, label: 'Mitel MiVoice Business', park_code_prefix: '', park_blf_prefix: '', transport: 'UDP', port: '5060', media_transport: 'RTP', voicemail_number: '', dnd_mode: 'serverCode', dnd_on: '*5', dnd_off: '#5', codecs: 'PCMU,PCMA,G722', video_codecs: 'H264', codec_choices: 'PCMU,PCMA,G722,opus', video_codec_choices: 'H264' },
+    other_sip: { ...cloudplayTalkProfile, label: 'Other SIP Server', dnd_mode: 'local', park_code_prefix: '', park_blf_prefix: '' },
 })
+const talkphoneSoftkeyTemplates = ref([])
 const talkphoneKnownType = (type) => talkphoneProfiles.value[type] ? type : 'cloudplay_talk'
 const talkphoneInheritedType = () => talkphoneKnownType(talkphoneDefaults.value.pbx_type || 'cloudplay_talk')
 const talkphoneActiveType = computed(() => talkphoneKnownType(talkphoneSettings.value.pbx_type || talkphoneInheritedType()))
@@ -2473,6 +2486,9 @@ const copyTalkphoneProfile = (form, profile) => {
     form.allow_bad_certificate = talkphoneTruthy(profile.allow_bad_certificate)
     form.register_expires = String(profile.register_expires ?? '')
     form.softkeys = parseTalkPhoneSoftkeys(profile.softkeys)
+    form.softkey_template_uuid = String(profile.softkey_template_uuid ?? '')
+    form.park_code_prefix = String(profile.park_code_prefix ?? '')
+    form.park_blf_prefix = String(profile.park_blf_prefix ?? '')
 }
 const talkphoneServerDnd = computed(() => {
     const raw = String(talkphoneSettings.value.dnd_mode || '').trim()
@@ -2639,6 +2655,13 @@ const applyTalkPhoneForm = (saved = {}, defaults = {}) => {
         if (talkphoneOwnValue(defaults, key)) return String(defaults[key]).trim()
         return String(chosenProfile[key] ?? '').trim()
     }
+    const ownTemplate = talkphoneOwnValue(saved, 'softkey_template_uuid')
+        ? String(saved.softkey_template_uuid).trim()
+        : ''
+    const ownRawSoftkeys = talkphoneOwnValue(saved, 'softkeys')
+    const displayedTemplate = ownTemplate !== ''
+        ? ownTemplate
+        : (ownRawSoftkeys ? '' : String(chosenProfile.softkey_template_uuid ?? '').trim())
     talkphoneSettings.value = {
         pbx_type: chosenType,
         server: displayedText('server'),
@@ -2659,6 +2682,9 @@ const applyTalkPhoneForm = (saved = {}, defaults = {}) => {
                 : talkphoneTruthy(chosenProfile.allow_bad_certificate)),
         register_expires: displayedText('register_expires'),
         softkeys: parseTalkPhoneSoftkeys(displayedText('softkeys')),
+        softkey_template_uuid: displayedTemplate,
+        park_code_prefix: displayedText('park_code_prefix'),
+        park_blf_prefix: displayedText('park_blf_prefix'),
     }
     syncTalkphoneCodecRows(talkphoneSettings.value)
     talkphoneSettingsLoaded.value = true
@@ -3065,6 +3091,7 @@ const getMobileAppOptions = async () => {
                 if (response.data.talkphone.profiles) {
                     talkphoneProfiles.value = response.data.talkphone.profiles
                 }
+                talkphoneSoftkeyTemplates.value = response.data.talkphone.softkey_templates || []
                 talkphoneAccountServer.value = response.data.talkphone.server || ''
                 applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
             }
@@ -3147,6 +3174,12 @@ const emailTalkPhone = async () => {
     }
 }
 
+const talkphoneInheritedTemplate = () => {
+    const tenant = String(talkphoneDefaults.value.softkey_template_uuid ?? '').trim()
+    if (tenant) return tenant
+    return String(talkphoneActiveProfile.value?.softkey_template_uuid ?? '').trim()
+}
+
 const talkphoneOverridePayload = () => {
     const settings = {}
     for (const [key, value] of Object.entries(talkphoneSettings.value)) {
@@ -3179,13 +3212,7 @@ const talkphoneOverridePayload = () => {
             settings[key] = current
             continue
         }
-        if (key === 'softkeys') {
-            const current = encodeTalkPhoneSoftkeys(value)
-            const inherited = encodeTalkPhoneSoftkeys(talkphoneInheritedText('softkeys') || '[]')
-            if (current === inherited) {
-                continue
-            }
-            settings[key] = current
+        if (key === 'softkeys' || key === 'softkey_template_uuid') {
             continue
         }
         if (key === 'codecs' || key === 'video_codecs') {
@@ -3204,6 +3231,17 @@ const talkphoneOverridePayload = () => {
         }
         settings[key] = current
     }
+    const currentTemplate = String(talkphoneSettings.value.softkey_template_uuid ?? '').trim()
+    const inheritedTemplate = talkphoneInheritedTemplate()
+    if (currentTemplate !== '' && currentTemplate !== inheritedTemplate) {
+        settings.softkey_template_uuid = currentTemplate
+    } else if (currentTemplate === '') {
+        const currentRaw = encodeTalkPhoneSoftkeys(talkphoneSettings.value.softkeys)
+        const inheritedRaw = encodeTalkPhoneSoftkeys(talkphoneInheritedText('softkeys') || '[]')
+        if (inheritedTemplate !== '' || currentRaw !== inheritedRaw) {
+            settings.softkeys = currentRaw
+        }
+    }
     return settings
 }
 
@@ -3220,6 +3258,7 @@ const persistTalkPhoneSettings = async () => {
         if (response.data.talkphone.profiles) {
             talkphoneProfiles.value = response.data.talkphone.profiles
         }
+        talkphoneSoftkeyTemplates.value = response.data.talkphone.softkey_templates || talkphoneSoftkeyTemplates.value
         talkphoneAccountServer.value = response.data.talkphone.server || ''
         applyTalkPhoneForm(response.data.talkphone.settings || {}, response.data.talkphone.defaults || {})
     }

@@ -650,6 +650,7 @@ class ExtensionsController extends Controller
             $routes['delete_mobile_app'] = route('apps.user.delete');
             $routes['talkphone_email'] = route('apps.user.talkphone.email');
             $routes['talkphone_settings'] = route('apps.user.talkphone.settings');
+            $routes['talkphone_softkey_templates'] = route('talkphone-softkey-templates.index');
             $routes['reset_mobile_app'] = route('apps.user.reset');
             $routes['activate_mobile_app'] = route('apps.user.activate');
             $routes['deactivate_mobile_app'] = route('apps.user.deactivate');

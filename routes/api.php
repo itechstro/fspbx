@@ -45,6 +45,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceCloudProvisioningController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceKeyTemplateController;
+use App\Http\Controllers\TalkPhoneSoftkeyTemplateController;
 use App\Http\Controllers\DeviceProfileController;
 use App\Http\Controllers\PhonebookManagerController;
 use App\Http\Controllers\DialplanController;
@@ -580,6 +581,16 @@ Route::group(['middleware' => ['auth:sanctum', 'api.cookie.auth']], function () 
     Route::post('/device-key-templates/copy-to-domain', [DeviceKeyTemplateController::class, 'copyToDomain'])->name('device-key-templates.copy-to-domain');
     Route::post('/device-key-templates/bulk-delete', [DeviceKeyTemplateController::class, 'bulkDelete'])->name('device-key-templates.bulk.delete');
     Route::post('/devices/{device}/key-templates', [DeviceKeyTemplateController::class, 'storeFromDevice'])->name('devices.key-templates.store-from-device');
+
+    // TalkPhone Softkey Templates
+    Route::get('/talkphone-softkey-templates/data', [TalkPhoneSoftkeyTemplateController::class, 'getData'])->name('talkphone-softkey-templates.data');
+    Route::post('/talkphone-softkey-templates', [TalkPhoneSoftkeyTemplateController::class, 'store'])->name('talkphone-softkey-templates.store');
+    Route::put('/talkphone-softkey-templates/{talkphone_softkey_template}', [TalkPhoneSoftkeyTemplateController::class, 'update'])->name('talkphone-softkey-templates.update');
+    Route::post('/talkphone-softkey-templates/item-options', [TalkPhoneSoftkeyTemplateController::class, 'getItemOptions'])->name('talkphone-softkey-templates.item.options');
+    Route::post('/talkphone-softkey-templates/select-all', [TalkPhoneSoftkeyTemplateController::class, 'selectAll'])->name('talkphone-softkey-templates.select.all');
+    Route::post('/talkphone-softkey-templates/duplicate', [TalkPhoneSoftkeyTemplateController::class, 'duplicate'])->name('talkphone-softkey-templates.duplicate');
+    Route::post('/talkphone-softkey-templates/copy-to-domain', [TalkPhoneSoftkeyTemplateController::class, 'copyToDomain'])->name('talkphone-softkey-templates.copy-to-domain');
+    Route::post('/talkphone-softkey-templates/bulk-delete', [TalkPhoneSoftkeyTemplateController::class, 'bulkDelete'])->name('talkphone-softkey-templates.bulk.delete');
 
     // Device Profiles
     Route::get('/device-profiles/data', [DeviceProfileController::class, 'getData'])->name('device-profiles.data');

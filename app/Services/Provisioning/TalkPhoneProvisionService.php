@@ -54,7 +54,7 @@ class TalkPhoneProvisionService
             ->value('domain_name');
         $mac = TalkPhoneSettings::normalizeMac((string) $user->device_mac);
         $stored = is_array($user->settings) ? $user->settings : [];
-        $settings = TalkPhoneSettings::resolve($stored, $this->domainSettings((string) $user->domain_uuid));
+        $settings = TalkPhoneSettings::resolve($stored, $this->domainSettings((string) $user->domain_uuid), (string) $user->domain_uuid);
         $server = TalkPhoneSettings::serverForPayload((string) ($settings['server'] ?? ''), $domainName);
 
         if ($sipUri === '' || $password === '' || $server === '' || $mac === null) {
@@ -233,7 +233,8 @@ class TalkPhoneProvisionService
 
         $settings = TalkPhoneSettings::resolve(
             TalkPhoneSettings::mapDeviceSettings($device->settings()->get()),
-            $this->domainSettings((string) $device->domain_uuid)
+            $this->domainSettings((string) $device->domain_uuid),
+            (string) $device->domain_uuid
         );
 
         $mac = TalkPhoneSettings::normalizeMac((string) $device->device_address);

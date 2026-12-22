@@ -41,6 +41,7 @@ use App\Http\Controllers\DeviceCloudProvisioningController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DeviceImportExportController;
 use App\Http\Controllers\DeviceKeyTemplateController;
+use App\Http\Controllers\TalkPhoneSoftkeyTemplateController;
 use App\Http\Controllers\DeviceProfileController;
 use App\Http\Controllers\DialplanController;
 use App\Http\Controllers\DomainController;
@@ -405,6 +406,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::post('/devices/import', [DeviceImportExportController::class, 'importPreview'])->name('devices.import.preview');
     Route::post('/devices/import/commit', [DeviceImportExportController::class, 'importCommit'])->name('devices.import.commit');
     Route::get('device-key-templates', [DeviceKeyTemplateController::class, 'index'])->name('device-key-templates.index');
+    Route::get('talkphone-softkey-templates', [TalkPhoneSoftkeyTemplateController::class, 'index'])->name('talkphone-softkey-templates.index');
     Route::get('device-profiles', [DeviceProfileController::class, 'index'])->name('device-profiles.index');
 
     //Phonebooks
@@ -469,6 +471,7 @@ Route::group(['middleware' => 'auth'], function () {
     Route::post('/apps/talkphone/settings/update', [AppsController::class, 'updateTalkPhoneTenantSettings'])->name('apps.talkphone.settings.update');
     Route::post('/apps/talkphone/profiles/get', [AppsController::class, 'getTalkPhonePbxProfiles'])->name('apps.talkphone.profiles.get');
     Route::post('/apps/talkphone/profiles/update', [AppsController::class, 'updateTalkPhonePbxProfile'])->name('apps.talkphone.profiles.update');
+    Route::post('/apps/talkphone/softkey-templates/options', [TalkPhoneSoftkeyTemplateController::class, 'getOptions'])->name('talkphone-softkey-templates.options');
     Route::post('/apps/users/{extension}/status', [AppsController::class, 'SetStatus'])->name('appsSetStatus');
     Route::get('/apps/email', [AppsController::class, 'emailUser'])->name('emailUser');
 
